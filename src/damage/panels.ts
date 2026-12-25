@@ -1,7 +1,7 @@
 import { MOTION, type CarVisual } from '@/cars/CarVisual'
 import { P, PANELS } from '@/cars/parts'
 import type { VehicleState } from '@/core/types'
-import { PANEL_LOOSE, PANEL_OFF, type CrashState } from './model'
+import { HOOD_CATCH, PANEL_LOOSE, PANEL_OFF, type CrashState } from './model'
 
 /** Spring state of every panel's hinge: [offset xyz, angle xyz] and velocity of the free angle. */
 export interface PanelRig { angle: Float32Array; rate: Float32Array; side: number }
@@ -20,10 +20,12 @@ export function swingPanels(v: VehicleState, vis: CarVisual, c: CrashState, r: P
     let target = 0, stiff = 60, damp = 5
     const org = vis.asset.parts[part].origin, box = vis.asset.parts[part], hingeBehind = org.z < (box.min.z + box.max.z) / 2
     if (loose) {
-      if (n === 'Hood') { target = 0.06 + wind * (hingeBehind ? 0.85 : 0.16); stiff = 26; damp = 3.2 }
+      if (n === 'Hood' && st < HOOD_CATCH) { target = 0.035 + wind * 0.012; stiff = 120; damp = 14 }
+      else if (n === 'Hood') { target = 0.06 + wind * (hingeBehind ? 0.85 : 0.16); stiff = 26; damp = 3.2 }
       else if (n.startsWith('Door')) { target = Math.max(0.05, 0.22 - wind * 0.15 + v.latG * L * 0.35 - v.longG * 0.3); stiff = 14; damp = 2.4 }
       else { target = 0.05 + 0.06 * gap + wind * 0.05; stiff = 90; damp = 6 }
-      target += Math.sin(time * 23 + i * 2.1) * 0.05 * flutter + Math.sin(time * 41 + i) * 0.025 * flutter
+      const shake = n === 'Hood' && st < HOOD_CATCH ? 0.15 : 1
+      target += (Math.sin(time * 23 + i * 2.1) * 0.05 + Math.sin(time * 41 + i) * 0.025) * flutter * shake
     }
     r.rate[i] += (stiff * (target - r.angle[i]) - damp * r.rate[i]) * dt
     r.angle[i] = Math.max(-0.02, Math.min(1.25, r.angle[i] + r.rate[i] * dt))

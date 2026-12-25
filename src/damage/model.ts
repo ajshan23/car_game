@@ -31,6 +31,10 @@ export type ZoneName = 'front' | 'rear' | 'left' | 'right' | 'roof' | 'floor'
 const ZONES: ZoneName[] = ['front', 'rear', 'left', 'right', 'roof', 'floor']
 
 export const PANEL_OK = 0, PANEL_LOOSE = 1, PANEL_OFF = 2
+/** Stress at which the hood's safety catch gives way. Until then a loosened hood sits ajar however hard the wind pulls. */
+export const HOOD_CATCH = 0.65
+/** metres of nose that fold before the hood itself is touched: bumper beam and crash boxes */
+const CRUMPLE = 0.22
 /** Per-vehicle crash history that DamageState has no room for. */
 export interface CrashState {
   /** J/kg absorbed so far: 6 directions × 3 positions */
@@ -191,12 +195,13 @@ export function applyHit(spec: CarSpec, d: DamageState, c: CrashState, h: Hit): 
   }
 
   // ── panels ──
+  const reached = Math.max(0, total - CRUMPLE) - Math.max(0, before * (1 + 0.18 * narrow) - CRUMPLE)
   const an = panelAnchors(spec), reach = r.radius + 0.35
   for (let i = 0; i < an.length; i++) {
     if (c.panel[i] === PANEL_OFF) continue
     const a = an[i], dist = Math.hypot((h.x - a.x) * (zi < 2 ? 0.55 : 1), (h.y - a.y) * 0.6, h.z - a.z)
     const facing = wf * a.front + wr * a.rear + ws * a.side * (a.x === 0 || a.x * h.x > 0 ? 1 : 0.1) + wt * a.top
-    const load = (depth / 0.3) * facing * Math.exp(-Math.max(0, dist - 0.25) / reach) + ramp(14, 40, dv) * 0.55
+    const load = ((PANELS[i] === 'Hood' && zone === 'front' ? reached : depth) / 0.3) * facing * Math.exp(-Math.max(0, dist - 0.25) / reach) + ramp(14, 40, dv) * 0.55
     c.stress[i] += load / a.strength
     if (c.stress[i] >= 1) drop(c, d, i, r.detached)
     else if (c.stress[i] >= 0.42 && c.panel[i] === PANEL_OK) { c.panel[i] = PANEL_LOOSE; r.loosened.push(PANELS[i]) }
@@ -248,7 +253,7 @@ export function wear(d: DamageState, c: CrashState, dt: number, speed: number, c
     if (d.onFire) d.engine = Math.max(0, d.engine - dt * 0.05)
   }
   const q = Math.max(0, speed * speed - 300) / 1600
-  if (q > 0) for (let i = 0; i < PANELS.length; i++) if (c.panel[i] === PANEL_LOOSE) {
+  if (q > 0) for (let i = 0; i < PANELS.length; i++) if (c.panel[i] === PANEL_LOOSE && !(PANELS[i] === 'Hood' && c.stress[i] < HOOD_CATCH)) {
     c.stress[i] += dt * q * 0.022 * (PANELS[i] === 'Hood' ? 2 : 1)
     if (c.stress[i] >= 1) drop(c, d, i, off)
   }

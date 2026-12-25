@@ -129,6 +129,22 @@ describe('crash model', () => {
     expect(d.detached).toEqual(['Hood'])
   })
 
+  it('the hood stays shut until the nose is really crushed', () => {
+    const i = PANELS.indexOf('Hood')
+    for (const id of ['meridian', 'fulgor', 'stahl'] as CarId[]) {
+      // bumps in traffic, bollards and cafe tables, one after the other
+      const bumps = crash(id, ...Array.from({ length: 6 }, (_, k) => ['front', 20, (k % 3) * 0.6 - 0.6] as [Dir, number, number]))
+      expect(bumps.c.panel[i], id).toBe(0)
+      expect(crash(id, ['front', 30]).c.panel[i], id).toBe(0)
+      expect(crash(id, ['front', 90, 0.3, { other: 'prop', spread: 0, impulse: 1500, energy: 18000 }]).c.panel[i], id).toBe(0)
+      expect(crash(id, ['front', 65]).c.panel[i], id).toBeGreaterThan(0)
+    }
+    // on its safety catch the wind can pull as long as it likes
+    const d = createDamage(), c = createCrash(); c.panel[i] = 1; c.stress[i] = 0.5
+    for (let t = 0; t < 3000; t++) wear(d, c, 0.1, 90, 90, true, [])
+    expect(d.detached).toEqual([])
+  })
+
   it('overheating slowly kills the engine; repair undoes everything', () => {
     const { d, c } = crash('meridian', ['front', 130], ['left', 90, 1.3])
     resetDamage(d); resetCrash(c)

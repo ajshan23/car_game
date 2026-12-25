@@ -6,6 +6,7 @@ import { clock, registerSystem } from '@/core/loop'
 import { runtime } from '@/core/runtime'
 import { useGame } from '@/core/store'
 import type { GameMode, Quality } from '@/core/types'
+import { onTheHighway } from '../highway/live'
 import { usePeople } from '../people/assets'
 import { onScreen } from '../view'
 import { PedView, pedColors } from './PedView'
@@ -19,10 +20,11 @@ const view = { x: 0, z: 0, visible: onScreen }
 export function Pedestrians() {
   const people = usePeople()
   const camera = useThree((s) => s.camera) as PerspectiveCamera
+  const away = useGame(onTheHighway)
   const drawn = useMemo(() => (people ? new PedView(people, MAX_PEDS) : null), [people])
   useEffect(() => () => drawn?.dispose(), [drawn])
   useEffect(() => {
-    if (!drawn) return
+    if (!drawn || away) return
     const sim = new PedSim(MAX_PEDS, pedWalkers, { emit: (k, e) => events.emit(k, e) }, pedColors, (Math.random() * 1e9) | 0)
     const world: PedWorld = { vehicles: runtime.vehicles, playerId: '', env: runtime.env, mode: 'race', props: runtime.props }
     let mode: GameMode | null = null
@@ -43,6 +45,6 @@ export function Pedestrians() {
       events.on('session:end', () => sim.clear()),
     ]
     return () => { off.forEach((f) => f()); sim.clear() }
-  }, [drawn, camera])
-  return drawn ? <primitive object={drawn.group} /> : null
+  }, [drawn, camera, away])
+  return drawn && !away ? <primitive object={drawn.group} /> : null
 }

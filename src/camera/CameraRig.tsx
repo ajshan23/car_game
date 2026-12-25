@@ -11,6 +11,8 @@ import { clamp, smoothstep } from '@/core/rng'
 import { runtime } from '@/core/runtime'
 import { useGame } from '@/core/store'
 import type { CameraMode, Phase, VehicleState } from '@/core/types'
+import { arena } from '@/world/layout'
+import { aftermath, snapAftermath } from './aftermath'
 import { chase, snapChase } from './chase'
 import { attachFree, free, snapFree } from './free'
 import { onboard, snapOnboard } from './onboard'
@@ -38,7 +40,8 @@ function snap(m: CameraMode, car: VehicleState) {
 
 function onPhase(next: Phase) {
   if (next === 'grid') { resetShake(); if (!reducedMotion()) cinema.play(GRID) }
-  else if (next === 'finished') { resetTrackside(); cinema.play(FINISH) }
+  // the finish shot stands at the line of the circuit
+  else if (next === 'finished') { if (!arena.highway) { resetTrackside(); cinema.play(FINISH) } }
   else if (next === 'roaming' || next === 'racing') { if (cinema.active) cinema.stop(); if (phase !== 'grid') { mode = ''; resetShake() } }
   else if (next === 'garage') resetOrbit()
   phase = next
@@ -68,16 +71,18 @@ function compose(dt: number, real: number) {
   }
   const car = runtime.player
   if (!car || !driving) return
-  const m = g.phase === 'finished' ? 'cinematic' : g.cameraMode === 'orbit' ? 'chase' : g.cameraMode
+  const m = g.phase === 'finished' ? (arena.highway ? 'orbit' : 'cinematic') : g.cameraMode === 'orbit' ? 'chase' : g.cameraMode
   if (m !== mode || carId !== car.id) {
     // near and far chase share their springs, so switching between them glides instead of cutting
-    if (!(isChase(m) && isChase(mode) && carId === car.id)) { snap(m, car); cut = blend <= 0 }
+    if (m === 'orbit') cut = !snapAftermath(pose, car)
+    else if (!(isChase(m) && isChase(mode) && carId === car.id)) { snap(m, car); cut = blend <= 0 }
     mode = m; carId = car.id
   }
   if (view.lookBack !== wasBack) { cut = true; wasBack = view.lookBack }
   if (isChase(m)) chase(pose, car, m === 'chaseFar', view.lookBack, dt, slow * 0.75 * crashSide(), slow * 1.7)
   else if (m === 'cockpit' || m === 'hood') onboard(pose, car, m === 'cockpit', view.lookBack, dt)
   else if (m === 'cinematic') { trackside(pose, car, dt); view.focus = pose.pos.distanceTo(car.position) }
+  else if (m === 'orbit') { shake = aftermath(pose, car, dt); view.focus = pose.pos.distanceTo(car.position); return }
   else free(pose, real)
   shake = SHAKE[m]
 }

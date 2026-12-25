@@ -3,7 +3,7 @@ import { sharedUniforms } from '@/core/shared'
 import { runtime } from '@/core/runtime'
 import { smoothstep } from '@/core/rng'
 import type { VehicleState } from '@/core/types'
-import { surfaceHeight } from '@/world/layout'
+import { arena, surfaceHeight } from '@/world/layout'
 import type { CarVisual } from './CarVisual'
 import { P } from './parts'
 
@@ -96,8 +96,10 @@ export class CarLamps {
     const env = runtime.env, a = vis.asset, p = vis.pose, cam = runtime.camera.position, y = surfaceHeight(v.position.x, v.position.z), lift = v.position.y - y
     _f.set(0, 0, 1).applyQuaternion(v.quaternion)
     const brk = vis.uniforms.uPart.value, okL = brk[P.Light_Head_L * 4 + 2] < 0.5 ? 1 : 0, okR = brk[P.Light_Head_R * 4 + 2] < 0.5 ? 1 : 0, dark = 0.12 + 0.88 * env.night
+    // The streets are level enough for flat quads. On the highway's hills one end of them would be under the road, so there they follow the car.
+    const climb = arena.highway ? THREE.MathUtils.clamp(_f.y, -0.08, 0.08) : 0
     if (this.ns < MAX_POOLS && lift < 1.2 && dist < 220) {
-      _m.makeBasis(_u.set(_f.z, 0, -_f.x).normalize().multiplyScalar((a.max.x - a.min.x) * 1.02), _v.set(0, 1, 0), _c3.set(_f.x, 0, _f.z).normalize().multiplyScalar((a.max.z - a.min.z) * 0.98))
+      _m.makeBasis(_u.set(_f.z, 0, -_f.x).normalize().multiplyScalar((a.max.x - a.min.x) * 1.02), _v.set(0, 1, 0), _c3.set(_f.x, 0, _f.z).normalize().setY(climb).multiplyScalar((a.max.z - a.min.z) * 0.98))
       _m.setPosition(v.position.x + _f.x * (a.max.z + a.min.z) / 2, v.position.y + 0.016 - Math.max(0, lift), v.position.z + _f.z * (a.max.z + a.min.z) / 2)
       this.shadow.setMatrixAt(this.ns, _m); this.shadow.setColorAt(this.ns++, _c.setRGB(0.34 * (1 - lift / 1.2) * (v.upsideDown ? 0.6 : 1), 0, 0))
     }
@@ -108,11 +110,13 @@ export class CarLamps {
       this.spot.position.set(0, a.max.y * 0.56, a.max.z - 0.25).applyMatrix4(vis.group.matrixWorld)
       this.spot.target.position.set(0, a.max.y * 0.56 - 1.35, a.max.z + 24).applyMatrix4(vis.group.matrixWorld)
     } else if (on > 0.3 && okL + okR && this.np < MAX_POOLS && lift < 1 && dist < 260) {
-      const len = 24, w = 11
-      _m.makeBasis(_u.set(_f.z, 0, -_f.x).normalize().multiplyScalar(w), _v.set(0, 1, 0), _c3.set(_f.x, 0, _f.z).normalize().multiplyScalar(len))
-      const cx = v.position.x + _f.x * (a.max.z + len / 2), cz = v.position.z + _f.z * (a.max.z + len / 2)
-      _m.setPosition(cx, surfaceHeight(cx, cz) + 0.03, cz)
-      this.pools.setMatrixAt(this.np, _m); this.pools.setColorAt(this.np++, _c.setRGB(0.5 * on * dark * (1 - 0.35 * env.wetness), okL, okR))
+      const len = 24, w = 11, ahead = a.max.z + len / 2
+      const cx = v.position.x + _f.x * ahead, cz = v.position.z + _f.z * ahead, cy = surfaceHeight(cx, cz)
+      _m.makeBasis(_u.set(_f.z, 0, -_f.x).normalize().multiplyScalar(w), _v.set(0, 1, 0), _c3.set(_f.x, 0, _f.z).normalize().setY(arena.highway ? (cy - y) / ahead : 0).multiplyScalar(len))
+      _m.setPosition(cx, cy + 0.03, cz)
+      // seen from inside, with the car right behind the camera, a pool at full strength would white out the whole picture
+      const inside = smoothstep(-2, 6, _u.copy(cam).sub(v.position).dot(_f)) * smoothstep(48, 26, dist)
+      this.pools.setMatrixAt(this.np, _m); this.pools.setColorAt(this.np++, _c.setRGB(0.5 * on * dark * (1 - 0.35 * env.wetness) * (1 - 0.78 * inside), okL, okR))
     }
     if (dist > 230) return
     const haze = 0.4 + env.fog + env.rain * 0.6, h = p.head * 0.36 * dark

@@ -3,6 +3,8 @@ import * as THREE from 'three'
 /** Growable indexed mesh with metre-scaled uvs, vertex colour and one free float per vertex. Everything static is merged through this. */
 /** Once drawn, the graphics card has its own copy, and nobody reads the one in the page again. */
 export function release(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  // three works the bounds out when it first sorts the object, which can be after the upload
+  if (!g.boundingSphere) g.computeBoundingSphere()
   if (typeof document !== 'undefined') for (const a of [...Object.values(g.attributes), g.index]) (a as THREE.BufferAttribute | null)?.onUpload(function (this: THREE.BufferAttribute) { (this as { array: unknown }).array = null })
   return g
 }

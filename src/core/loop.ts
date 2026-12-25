@@ -21,6 +21,8 @@ export const clock = {
   alpha: 0,
   /** 1 = normal; the crash camera and the finish use slow motion */
   scale: 1,
+  /** time as good as stands still behind the black curtain while a map is being put up; nothing on screen or in the sound reacts to it */
+  hold: 1,
   paused: false,
 }
 let acc = 0
@@ -55,7 +57,7 @@ const WHILE_PAUSED = new Set<LoopPhase>(['input', 'camera', 'world', 'audio', 'u
 export function tick(rawDt: number) {
   const real = Math.min(rawDt, 0.1)
   clock.real += real
-  const dt = clock.paused ? 0 : real * clock.scale
+  const dt = clock.paused ? 0 : real * clock.scale * clock.hold
   clock.dt = dt
   clock.time += dt
   for (const p of PHASES) {

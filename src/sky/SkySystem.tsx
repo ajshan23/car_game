@@ -5,6 +5,7 @@ import { clock, registerSystem } from '@/core/loop'
 import { syncShared } from '@/core/shared'
 import { runtime } from '@/core/runtime'
 import { useGame } from '@/core/store'
+import { wayLamp } from '@/world/highway/light'
 import { atmosphereTables, MOON_E, MOON_TINT, SKYVIEW_FRAG, SUN_E } from './atmosphere'
 import { moonDirection, starRotation, sunDirection } from './celestial'
 import { surfaceUniforms } from './chunks'
@@ -93,7 +94,7 @@ export function SkySystem() {
       surfaceUniforms.uShadowFrame.value = (surfaceUniforms.uShadowFrame.value + 1) % 64
       sunLights.update(camera, Math.max(dt, 1 / 120), gl.info.memory.geometries)
       lamps.update(gl, camera, Math.max(dt, 1 / 120))
-      ground.update(gl, scene, Math.max(dt, 1 / 120), runtime.env.rain > 0.01)
+      ground.update(gl, scene, p.position, Math.max(dt, 1 / 120), runtime.env.rain > 0.01)
       rain.update(p, dt, u.uPixel.value)
     }
     // a change of quality rebuilds the rig, not the weather
@@ -109,7 +110,7 @@ export function SkySystem() {
       scene.fog = oldFog; scene.environment = oldEnv
       environment?.dispose(); clouds.dispose(); view.dispose(); skyView.dispose(); disposeDome(); sunLights.dispose(); lamps.dispose(); ground.dispose(); rain.dispose(); lightning.dispose()
       surfaceUniforms.uCloudShadowP.value.set(0, 0, 0, 0)
-      surfaceUniforms.uLampFieldP.value.set(0, 0, 0, 0)
+      surfaceUniforms.uLampFieldP.value.set(0, 0, 0, 0); wayLamp.value.set(0, 0, 0, 0)
       u.uAtmAmb.value.w = 0
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

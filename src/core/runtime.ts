@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import type { Env, PropState, RaceState, VehicleState } from './types'
+import type { Env, HighwayState, PropState, RaceState, VehicleState } from './types'
 
 /** Mutable per-frame state. Never put these in React state; read them inside loop systems. */
 export const runtime = {
@@ -13,6 +13,7 @@ export const runtime = {
     night: 0, cloud: 0.25, rain: 0, fog: 0.1, wetness: 0, puddles: 0, windX: 2, windZ: 1, flash: 0, temperature: 24,
   } as Env,
   race: { laps: 3, countdown: -1, time: 0, lapTime: 0, sector: 0, entries: [], wrongWay: false } as RaceState,
+  highway: { s: 0, lat: 0, distance: 0, time: 0, topSpeed: 0, score: 0, combo: 1, comboLeft: 0, passes: 0, close: 0, best: 0, record: false } as HighwayState,
   /** pose of the active camera, refreshed every frame by the camera rig; audio and LOD read it */
   camera: { position: new Vector3(0, 5, 0), forward: new Vector3(0, 0, 1), velocity: new Vector3() },
 }

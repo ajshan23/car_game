@@ -6,7 +6,7 @@ import { clock, registerSystem } from '@/core/loop'
 import { runtime } from '@/core/runtime'
 import { useGame } from '@/core/store'
 import type { VehicleState } from '@/core/types'
-import { CARS, SUPERCAR_IDS } from './specs'
+import { CARS, SUPERCAR_IDS, TRAFFIC_IDS } from './specs'
 import { loadCar, peekCar } from './carAsset'
 import { CarVisual, visuals } from './CarVisual'
 import { Cluster } from './cluster'
@@ -64,6 +64,10 @@ export function Vehicles() {
     const lamps = new CarLamps(root)
     let warm: ShaderWarmup | null = null, gone = false, cluster: { vis: CarVisual; dash: Cluster } | null = null
     for (const id of SUPERCAR_IDS) void loadCar(id).then((a) => { if (!gone) warm ??= new ShaderWarmup(scene, a) })
+    // The menu is a good time to fetch the cars of other people, one after the other: a highway full of them starts at a run.
+    let fetching = false
+    const fetchTraffic = async () => { if (fetching) return; fetching = true; for (const id of TRAFFIC_IDS) if (!gone) await loadCar(id).catch(() => undefined) }
+    const offPhase = useGame.subscribe((s) => { if (s.phase !== 'boot' && s.phase !== 'intro') void fetchTraffic() })
     const off = registerSystem('world', (dt) => {
       const cam = runtime.camera.position, live = useGame.getState().quality
       for (const [id, vis] of visuals) if (runtime.vehicles.get(id)?.carId !== vis.asset.id) { vis.dispose(); visuals.delete(id) }
@@ -95,7 +99,7 @@ export function Vehicles() {
       }
       lamps.end(visuals.has(runtime.playerId))
     }, 10)
-    return () => { gone = true; off(); warm?.dispose(); cluster?.dash.dispose(); lamps.dispose(); for (const v of visuals.values()) v.dispose(); visuals.clear(); root.removeFromParent() }
+    return () => { gone = true; off(); offPhase(); warm?.dispose(); cluster?.dash.dispose(); lamps.dispose(); for (const v of visuals.values()) v.dispose(); visuals.clear(); root.removeFromParent() }
   }, [scene])
   return null
 }

@@ -7,6 +7,7 @@ import { registerSystem } from '@/core/loop'
 import { runtime } from '@/core/runtime'
 import { useGame } from '@/core/store'
 import type { GameMode, Quality } from '@/core/types'
+import { onTheHighway } from '../highway/live'
 import { usePeople, type PersonVariant } from '../people/assets'
 import { heldGeometry, heldMaterial, type HeldKind } from '../people/held'
 import { atlasRows, bakeAtlas, impostorMaterial, type ImpostorAtlas } from '../people/impostor'
@@ -104,11 +105,11 @@ class CrowdView {
   dispose() { this.risers.geometry.dispose(); (this.risers.material as THREE.Material).dispose(); this.risers.dispose(); for (const l of this.lists) l.dispose(); this.texture.dispose() }
 }
 
-/** The audience. `mode` fixes it for benches; in the game it follows the store. */
+/** The audience. `mode` fixes it for benches; in the game it follows the store, and during a highway run it is not there at all. */
 export function Crowd({ mode }: { mode?: GameMode }) {
   const people = usePeople()
   const gl = useThree((s) => s.gl), camera = useThree((s) => s.camera) as THREE.PerspectiveCamera
-  const roaming = useGame((s) => s.phase === 'roaming')
+  const away = useGame(onTheHighway), roaming = useGame((s) => s.phase === 'roaming') && !away
   const kind: GameMode = mode ?? (roaming ? 'freeroam' : 'race')
   const reactions = useMemo(() => new CrowdReactions((e) => events.emit('crowd:react', e)), [])
   const atlas = useMemo(() => (people ? bakeAtlas(gl, people) : null), [gl, people])
@@ -118,6 +119,7 @@ export function Crowd({ mode }: { mode?: GameMode }) {
   useLayoutEffect(() => { const plan = planFor(kind); reactions.setSites(plan.sites); view?.setPlan(plan) }, [view, kind, reactions])
 
   useEffect(() => {
+    if (away) return
     const at = (id: string) => runtime.vehicles.get(id)?.position
     const cheer = (id: string, level: number, dur: number) => { const p = at(id); if (p) reactions.react(KIND_CHEER, p.x, p.z, level, dur) }
     const off = [
@@ -129,10 +131,10 @@ export function Crowd({ mode }: { mode?: GameMode }) {
       events.on('race:go', () => reactions.react(KIND_CHEER, 0, 398, 1, 6)),
     ]
     return () => off.forEach((f) => f())
-  }, [reactions])
+  }, [reactions, away])
   useEffect(() => {
-    if (!view) return
+    if (!view || away) return
     return registerSystem('world', () => view.update(camera, useGame.getState().quality, runtime.env.rain > 0.02), 20)
-  }, [view, camera])
-  return view ? <primitive object={view.group} /> : null
+  }, [view, camera, away])
+  return view && !away ? <primitive object={view.group} /> : null
 }

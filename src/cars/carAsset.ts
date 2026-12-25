@@ -429,6 +429,8 @@ export function loadCar(id: CarId): Promise<CarAsset> {
     const light = asset(`models/${id}_lod1.glb`), files = budget().lightCars ? [light] : [asset(`models/${id}.glb`), light]
     p = Promise.all(files.map(loadModel)).then(([a, b = a]) => { const car = build(id, a.scene, b.scene); files.forEach(releaseModel); ready.set(id, car); return car })
     cache.set(id, p)
+    // no network for a moment must not mean invisible cars for the rest of the visit: ask again a little later
+    p.catch(() => setTimeout(() => cache.delete(id), 4000))
   }
   return p
 }

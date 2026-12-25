@@ -3,13 +3,15 @@ import { clamp, mulberry32 } from '@/core/rng'
 import { useGame } from '@/core/store'
 import type { VehicleState } from '@/core/types'
 import { physics } from '@/physics/index'
-import { circuitAt, projectToCircuit, roadSDF, surfaceHeight } from '@/world/layout'
+import { highwayAt, highwayHere, highwayPoint, highwayPos, highwayY, onHighway } from '@/world/highway/layout'
+import { arena, circuitAt, projectToCircuit, roadSDF, surfaceHeight } from '@/world/layout'
 import { aim, type Pose } from './pose'
+import { POSTS, spanned, standClear } from './roadside'
 import { Spring } from './spring'
 
 /**
  * Broadcast cameras: each stands still beside the road ahead of the car, pans and zooms with it as it goes by,
- * then hands over to the next one. Positions are found on the fly so they work on any street.
+ * then hands over to the next one. In the city positions are found on the fly so they work on any street.
  */
 const eye = new Vector3(), dir = new Vector3(), want = new Vector3(), target = new Vector3()
 const ax = new Spring(), ay = new Spring(), az = new Spring(), fov = new Spring(30)
@@ -25,8 +27,22 @@ const sees = (car: VehicleState, x: number, y: number, z: number) => {
   return !h || !!h.vehicleId
 }
 
-function place(car: VehicleState) {
-  const v = Math.hypot(car.velocity.x, car.velocity.z)
+const here = highwayHere(), road = highwayPoint(), spot = { x: 0, z: 0 }
+/** On the ring road the places are known. They lie further ahead, or at 300 km/h there would be a new one every other second. */
+function placeOnRing(car: VehicleState, v: number) {
+  reach = clamp(v * 2.4, 24, 190)
+  onHighway(car.position.x, car.position.z, here); highwayAt(here.s, road)
+  const way = car.velocity.x * road.tx + car.velocity.z * road.tz < 0 ? -reach : reach, first = Math.floor(rnd() * POSTS.length)
+  let bestScore = -1
+  for (let i = 0; i < POSTS.length; i++) {
+    const [lat, up] = POSTS[(first + i) % POSTS.length], s = standClear(here.s + way, lat), y = highwayY(s) + up
+    highwayPos(s, lat, spot)
+    const score = (sees(car, spot.x, y, spot.z) ? 2 : 0) + (up < 4 || !spanned(here.s, s) ? 1 : 0) - i * 0.05
+    if (score > bestScore) { bestScore = score; eye.set(spot.x, y, spot.z) }
+  }
+}
+
+function placeOnStreet(car: VehicleState, v: number) {
   reach = clamp(v * 1.9, 16, 95)
   let px: number, pz: number, tx: number, tz: number, k = 0
   const onTrack = useGame.getState().mode === 'race' ? projectToCircuit(car.position.x, car.position.z) : null
@@ -48,6 +64,11 @@ function place(car: VehicleState) {
     const score = (sees(car, x, y, z) ? 2 : 0) + (clearRoad ? 1 : 0) - i * 0.05
     if (score > bestScore) { bestScore = score; eye.set(x, y, z) }
   }
+}
+
+function place(car: VehicleState) {
+  const v = Math.hypot(car.velocity.x, car.velocity.z)
+  if (arena.highway) placeOnRing(car, v); else placeOnStreet(car, v)
   age = 0; hidden = 0; active = true
   ax.reset(car.position.x); ay.reset(car.position.y + 0.6); az.reset(car.position.z)
   fov.reset(clamp((2 * Math.atan(3.1 / Math.max(6, eye.distanceTo(car.position))) * 180) / Math.PI, 9, 48))

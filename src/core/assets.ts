@@ -134,7 +134,7 @@ const gltfCache = new Map<string, Promise<GLTF>>()
 /** Shared and cached: clone before mutating. */
 export function loadModel(url: string): Promise<GLTF> {
   let p = gltfCache.get(url)
-  if (!p) gltfCache.set(url, (p = tracked(gltf.loadAsync(url))))
+  if (!p) { gltfCache.set(url, (p = tracked(gltf.loadAsync(url)))); p.catch(() => gltfCache.delete(url)) }
   return p
 }
 /** For a caller that has turned the file into something else and will not ask for it again. */

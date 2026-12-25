@@ -79,6 +79,13 @@ html[data-touch], [data-touch] body { overscroll-behavior: none; touch-action: n
 [data-touch] .hud-lamps i { flex: none; width: 3.2rem; height: 3.2rem; }
 /* the light is still up while the first message may come */
 [data-touch] .hud-lamps:not([data-n="0"]) + .hud-msg { margin-top: 5.6rem; }
+/* five and a bit rem above the map: figure, bar, best */
+[data-touch] .hud-score { gap: .7rem; } [data-touch] .hud-score b { font-size: 2.4rem; } [data-touch] .hud-score i { font-size: 1.5rem; }
+[data-touch] .hud-streak { width: 11rem; height: 3px; margin: .4rem 0 .3rem; }
+[data-touch] .hud-best { font-size: 1.05rem; line-height: 1.25; }
+[data-touch] .hud-now small { font-size: 1.1rem; }
+[data-touch] .hud-fastest { margin-top: .4rem; }
+[data-touch] .hud-pass { height: 2.1rem; padding: 0 .9rem; font-size: 1.2rem; } [data-touch] .hud-pass[data-tone="quiet"] { font-size: 1.05rem; }
 [data-touch] .hud-msg { max-width: 46vw; padding: .4rem 1rem .46rem; font-size: 1.25rem; white-space: normal; text-align: center; }
 
 @media (min-height: 600px) {
@@ -166,6 +173,9 @@ html[data-touch], [data-touch] body { overscroll-behavior: none; touch-action: n
   [data-touch] .results :is(td, td.n) { padding: .32rem 1rem .32rem 0; font-size: 1.1rem; white-space: nowrap; }
   [data-touch] .results td.pos { width: 3.4rem; padding-left: .9rem; font-size: 1.25rem; }
   [data-touch] .results footer { margin-top: .7rem; }
+  [data-touch] .run-score { gap: 1.2rem; } [data-touch] .run-score b { font-size: 3.8rem; } [data-touch] .run-score span { font-size: 1.15rem; }
+  [data-touch] .run-facts { gap: .6rem 2.2rem; margin-top: .9rem; padding-top: .7rem; } [data-touch] .run-facts dd { margin-top: 0; font-size: 1.3rem; }
+  [data-touch] .run-facts + footer { margin-top: 1.4rem; }
 }
 /* paints, gearbox and buttons do not fit side by side any more */
 @media (max-height: 599px) and (max-width: 719px) {

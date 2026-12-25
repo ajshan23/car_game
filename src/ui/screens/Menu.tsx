@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { SUPERCARS } from '@/cars/specs'
 import { device } from '@/core/device'
+import { runtime } from '@/core/runtime'
 import { useGame } from '@/core/store'
 import { install, useInstall } from '@/pwa'
 import { CIRCUIT_LENGTH } from '@/world/layout'
@@ -8,17 +9,18 @@ import { Button, Hints } from '../controls'
 import { openGarage, startSession, useUi } from '../flow'
 import { useLayer } from '../nav'
 import { QUALITY, TRANSMISSION, WEATHER_NAME } from '../words'
-import { clockTime } from '../format'
+import { clockTime, thousands } from '../format'
 
 /** Coming back from a screen lands on the item that opened it. */
 let left = 0
 
 export function Menu() {
-  const ref = useLayer(), g = useGame(), pad = useUi((s) => s.pad), car = SUPERCARS[g.carId]
+  const ref = useLayer(), g = useGame(), pad = useUi((s) => s.pad), car = SUPERCARS[g.carId], { best } = runtime.highway
   const [chosen, setAt] = useState(left), how = useInstall((s) => s.how)
   const items = [
     { name: 'Race', what: `${g.laps} ${g.laps === 1 ? 'lap' : 'laps'} of the ${(CIRCUIT_LENGTH / 1000).toFixed(1)} km circuit against ${g.rivals} ${g.rivals === 1 ? 'rival' : 'rivals'}.`, go: () => startSession('race') },
     { name: 'Free roam', what: 'The whole city with its traffic, lights and people. No clock.', go: () => startSession('freeroam') },
+    { name: 'Highway', what: `Three lanes full of traffic. The closer you pass, the more you score.${best > 0 ? ` Your best is ${thousands(best)}.` : ''}`, go: () => startSession('highway') },
     { name: 'Garage', what: `${car.maker} ${car.name}, ${TRANSMISSION[g.transmission].name.toLowerCase()} gearbox. Pick a car, a colour and how it shifts.`, go: openGarage },
     { name: 'Settings', what: 'Driving aids, weather, picture, sound and controls.', go: () => useUi.setState({ settings: true }) },
     ...(how === 'prompt' ? [{ name: 'Install', what: 'Puts the game on your home screen. It then starts full screen and without a network.', go: () => void install() }] : []),

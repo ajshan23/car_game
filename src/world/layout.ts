@@ -5,6 +5,13 @@
 import { clamp, lerp, smoothstep } from '@/core/rng'
 import type { SignalAxis } from '@/core/signals'
 import type { SurfaceSample, SurfaceType } from '@/core/types'
+import { highwayHeight, sampleHighway } from './highway/layout'
+
+/**
+ * Which map is being driven. While the highway is live, `terrainHeight`, `surfaceHeight` and `sampleSurface` describe the ring road
+ * around the city instead of the city. Only the session director in race/session.ts changes it.
+ */
+export const arena = { highway: false }
 
 export const MAP_HALF = 500
 export const CITY_PLINTH = 0.15
@@ -165,6 +172,7 @@ const wob = (x: number, z: number) => Math.sin(x * 0.031 + 1.7) * Math.cos(z * 0
 
 /** Height of the open ground, before kerbs. Smooth everywhere; roads follow it. */
 export function terrainHeight(x: number, z: number): number {
+  if (arena.highway) return highwayHeight(x, z)
   const park = 1 - smoothstep(-250, -85, z)
   let h = 0
   const west = 1 - smoothstep(-440, -412, x)
@@ -184,6 +192,7 @@ export function terrainHeight(x: number, z: number): number {
 
 /** Height of the drivable surface: terrain plus the raised kerb and sidewalk in the city. */
 export function surfaceHeight(x: number, z: number): number {
+  if (arena.highway) return highwayHeight(x, z)
   const h = terrainHeight(x, z)
   if (cityMask(x, z) <= 0) return h
   const d = roadSDF(x, z)
@@ -213,6 +222,7 @@ const E = 0.12
 /** Everything a tyre needs to know about the ground. Pass `out` to avoid allocation. */
 export function sampleSurface(x: number, z: number, out?: SurfaceSample): SurfaceSample {
   const o = out ?? { height: 0, nx: 0, ny: 1, nz: 0, type: 'asphalt', roadDist: 0 }
+  if (arena.highway) return sampleHighway(x, z, o)
   const h = surfaceHeight(x, z)
   const dx = (surfaceHeight(x + E, z) - surfaceHeight(x - E, z)) / (2 * E)
   const dz = (surfaceHeight(x, z + E) - surfaceHeight(x, z - E)) / (2 * E)

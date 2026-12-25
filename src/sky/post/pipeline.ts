@@ -16,6 +16,8 @@ import { overlay } from '../overlay'
 import { look } from '../weather'
 import { FINAL_FRAG } from './final'
 import { COPY_FRAG, DOF_FRAG, DOF_SMOOTH_FRAG, DOWN_FRAG, EXPOSURE_FRAG, FOCUS_FRAG, LENS_FRAG, MAX_BOXES, MOTION_FRAG, RAYS_FRAG, TAA_FRAG, UP_FRAG, VELOCITY_FRAG } from './shaders'
+import { highwayHeight } from '@/world/highway/layout'
+import { arena } from '@/world/layout'
 
 interface Tier { taa: boolean; msaa: number; ao: null | { samples: number; denoise: number; half: boolean }; bloomLevels: number; rays: boolean; motion: boolean }
 const TIERS: Record<Quality, Tier> = {
@@ -230,7 +232,7 @@ export class Pipeline {
     u.uLensK.value = this.lensK
     // only a road the sun has baked shimmers, and only seen along its surface
     const hot = smoothstep(26, 31, e.temperature) * (1 - e.wetness) * smoothstep(0.35, 0.7, e.sunDir.y) * (1 - e.night) * light.openness
-    u.uHeat.value = hot * smoothstep(12, 3, camera.position.y)
+    u.uHeat.value = hot * smoothstep(12, 3, camera.position.y - (arena.highway ? highwayHeight(camera.position.x, camera.position.z) : 0))
     camera.getWorldDirection(v3)
     u.uHorizonY.value = 0.5 - (Math.tan(Math.asin(clamp(v3.y, -0.99, 0.99))) / Math.tan((camera.fov * Math.PI) / 360)) * 0.5
     u.uTime.value = clock.time % 600; u.uFrame.value = this.frame % 64; u.uNight.value = e.night

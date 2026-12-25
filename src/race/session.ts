@@ -10,9 +10,11 @@ import { runtime } from '@/core/runtime'
 import { useGame } from '@/core/store'
 import type { PropKind, SuperCarId, VehicleState } from '@/core/types'
 import type { PhysicsApi, Pose } from '@/physics/api'
-import { GRID_SLOTS } from '@/world/layout'
+import { HIGHWAY_START, LANES, highwayHere, highwayPos, highwayYaw, onHighway } from '@/world/highway/layout'
+import { GRID_SLOTS, arena } from '@/world/layout'
 import { AiDriver, makeCar, observe, type Car, type Hazard } from './ai'
 import { pickRivals, type Personality } from './drivers'
+import { HighwayRun, undrivable } from './highway'
 import { racingLine } from './line'
 import { WaterWatch, lapTimeAt, profileSet, type ProfileSet } from './profile'
 import { Progress, RaceRules } from './rules'
@@ -43,6 +45,8 @@ const HAZARD_RADIUS: Partial<Record<PropKind, number>> = { barrel: 0.35, tyresta
 export class RaceSession {
   state: State = 'idle'
   rules: RaceRules | null = null
+  /** the run in progress in highway mode */
+  highway: HighwayRun | null = null
   readonly entrants: Entrant[] = []
   private readonly cars: Car[] = []
   private readonly hazards: Hazard[] = Array.from({ length: 24 }, () => ({ s: 0, lateral: 0, radius: 0, active: false }))
@@ -66,6 +70,16 @@ export class RaceSession {
     physics.setRaceBarriers(e.mode === 'race')
     clock.scale = 1
     runtime.playerId = PLAYER
+    if (e.mode === 'highway') {
+      arena.highway = true
+      physics.buildHighway()
+      const { s, lane, speed } = HIGHWAY_START
+      physics.spawnVehicle({ id: PLAYER, carId: e.carId, kind: 'player', paint: e.paint, transmission: game.transmission, assists: game.assists, ...highwayPos(s, LANES[lane], this.xz), yaw: highwayYaw(s), speed })
+      this.highway = new HighwayRun()
+      this.state = 'roaming'
+      game.set({ mode: e.mode, phase: 'roaming' })
+      return
+    }
     if (e.mode === 'freeroam') {
       physics.spawnVehicle({ id: PLAYER, carId: e.carId, kind: 'player', paint: e.paint, transmission: game.transmission, assists: game.assists, ...GRID_SLOTS[1] })
       this.state = 'roaming'
@@ -112,6 +126,7 @@ export class RaceSession {
   }
 
   private clear() {
+    arena.highway = false; this.highway?.dispose(); this.highway = null
     this.state = 'idle'; this.rules = null; this.t = this.count = this.wrongFor = 0
     this.entrants.length = 0; this.cars.length = 0; this.types.clear()
     for (const h of this.hazards) h.active = false
@@ -131,7 +146,7 @@ export class RaceSession {
   update(dt: number) {
     if (this.state === 'idle' || dt <= 0) return
     this.t += dt
-    if (this.state === 'roaming') return
+    if (this.state === 'roaming') { this.cruise(dt); return }
     const rules = this.rules!, race = runtime.race
     if (this.state === 'grid' || this.state === 'countdown') this.lights(rules)
     else if (race.countdown === 0 && rules.time > 1.2) race.countdown = -1
@@ -156,6 +171,32 @@ export class RaceSession {
       if (en.driver.wantsReset) this.putBack(en)
     }
   }
+
+  /** Highway: keep score, and bring a car that ended up on its roof or outside the rails back to the road. */
+  private cruise(dt: number) {
+    const run = this.highway, me = runtime.player
+    if (!run || !me) return
+    this.t0 += dt
+    run.update(dt, me)
+    if (run.over) {
+      // nobody is at the wheel any more, and the pedals would stay where the player left them
+      if (useGame.getState().phase === 'roaming') { this.physics.setControls(PLAYER, { throttle: 0, brake: 0.6, steer: 0, handbrake: 0, clutch: 0, horn: false }); useGame.getState().set({ phase: 'finished' }) }
+      return
+    }
+    const lost = me.upsideDown ? me.velocity.lengthSq() < 9 : Math.abs(runtime.highway.lat) > 17
+    this.wrongFor = lost ? this.wrongFor + dt : 0
+    if (this.wrongFor > 3) { if (undrivable(me)) run.finish(); else this.toLane(me) }
+  }
+  private t0 = 0
+  /** Nearest lane of the player's own carriageway, wherever the car is. */
+  private toLane(v: VehicleState) {
+    const p = onHighway(v.position.x, v.position.z, this.onRoad); let lat: number = LANES[2]
+    for (const l of LANES) if (Math.abs(l - p.lat) < Math.abs(lat - p.lat)) lat = l
+    highwayPos(p.s, lat, this.xz)
+    this.wrongFor = 0; this.t0 = 0
+    this.place(v, this.xz.x, this.xz.z, highwayYaw(p.s))
+  }
+  private readonly onRoad = highwayHere()
 
   /* ───────── start procedure ───────── */
   private lights(rules: RaceRules) {
@@ -257,6 +298,12 @@ export class RaceSession {
   /* ───────── back on the road ───────── */
   /** The player's reset key during a race. Returns false in freeroam, where the input system's own nearest-road reset is right. */
   resetPlayer(): boolean {
+    if (this.highway) {
+      const me = runtime.player
+      // a wreck is where a run ends: no free repairs
+      if (me && undrivable(me)) this.highway.finish(); else if (me && !this.highway.over && this.t0 > RESET_COOLDOWN) this.toLane(me)
+      return true
+    }
     if (this.state === 'idle' || this.state === 'roaming') return false
     const en = this.player()
     if (this.state === 'racing' && en && !this.rules!.runner(PLAYER)!.entry.finished && en.sinceReset > RESET_COOLDOWN) this.putBack(en)
@@ -289,10 +336,4 @@ export class RaceSession {
     this.physics.teleport(v.id, { x, z, yaw }, 0)
     events.emit('vehicle:reset', { vehicleId: v.id })
   }
-}
-
-/** Damage nobody could drive home with; a reset then also counts as a visit to the mechanics. */
-export function undrivable(v: VehicleState): boolean {
-  const d = v.damage
-  return d.engine < 0.25 || d.gearbox < 0.2 || d.steering < 0.3 || d.onFire || d.wheelOff.includes(true) || d.blown.includes(true) || d.toe.some((t) => Math.abs(t) > 0.09)
 }

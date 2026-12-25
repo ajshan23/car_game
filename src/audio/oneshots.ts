@@ -4,6 +4,7 @@ import { clamp, smoothstep } from '@/core/rng'
 import { runtime } from '@/core/runtime'
 import { useGame } from '@/core/store'
 import type { CarId } from '@/core/types'
+import { arena } from '@/world/layout'
 import { airCutoff, crashLevel, distanceGain } from './acoustics'
 import type { Glide, Graph } from './graph'
 import { ear, Placed } from './listener'
@@ -104,9 +105,10 @@ export class OneShots {
     const last = this.lastHit.get(key)
     if (last && clock.time - last.t < 0.14 && clock.time >= last.t && level < last.level * 1.35) return
     if (last) { last.t = clock.time; last.level = level } else this.lastHit.set(key, { t: clock.time, level })
-    const mat = c.other === 'barrier' ? 'concrete' : c.other === 'vehicle' ? 'metal' : c.other === 'ground' ? 'ground' : (c.otherMaterial ?? 'concrete')
+    // the rails of the highway are steel, its median is not
+    const mat = c.other === 'barrier' ? (arena.highway && c.otherMaterial === 'metal' ? 'metal' : 'concrete') : c.other === 'vehicle' ? 'metal' : c.other === 'ground' ? 'ground' : (c.otherMaterial ?? 'concrete')
     this.at('crash', c.x, c.y, c.z, { level, sharp: clamp(c.closing / 22, 0, 1), mat: c.other === 'vehicle' ? 'car' : mat }, (mine ? 1.2 : 1) + 1.6 * level, 9, 0.5 + 1.6 * level, c.vehicleId)
-    // a guard rail is the only long run of steel on the map
+    // a guard rail is the only long run of steel on either map
     if (c.other !== 'vehicle' && c.other !== 'prop' && mat === 'metal') this.at('rail', c.x, c.y, c.z, { level: level * 0.9 }, 0.85, 8, 2)
   }
 
@@ -153,6 +155,14 @@ export class OneShots {
       this.place = e.position
       if (was && was !== e.position && useGame.getState().phase === 'racing') this.interface('stinger', { kind: e.position < was ? 'up' : 'down' }, 0.55)
     })
+    on('highway:pass', (e) => {
+      const me = runtime.player, car = runtime.vehicles.get(e.vehicleId), rush = clamp(((me?.speed ?? 0) - (car?.speed ?? 0)) / 40, 0.2, 1)
+      // the air between two cars has to go somewhere: the less room, the harder it slaps
+      this.at('whoosh', e.x, e.y + 0.8, e.z, { level: rush * (0.35 + 0.65 * smoothstep(4, 0.4, e.gap)) }, 2.8, 8, 0.5, e.vehicleId)
+      if (e.close && this.once('pass', 0.3)) this.interface('stinger', { kind: 'up' }, 0.4)
+    })
+    on('highway:bust', () => this.interface('stinger', { kind: 'down' }, 0.5))
+    on('highway:over', (e) => this.interface('stinger', { kind: e.record ? 'best' : 'finish' }, 0.6))
     on('ui:click', () => this.interface('click', {}, 0.5)); on('ui:hover', () => this.interface('hover', {}, 0.5))
     on('session:end', () => this.clear())
   }

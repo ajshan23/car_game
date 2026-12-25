@@ -24,6 +24,8 @@ export interface PhysicsApi {
   /** 'simple' vehicles only: desired forward speed (m/s) and path point to steer at */
   setTarget(id: string, speed: number, x: number, z: number): void
   setRaceBarriers(active: boolean): void
+  /** put up the highway's barriers and ground, built on first use; the city's stay where they are, a kilometre away */
+  buildHighway(): void
   /** freeze or release a vehicle on the grid: revs freely, does not move */
   setHold(id: string, held: boolean): void
   step(dt: number): void

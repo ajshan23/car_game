@@ -5,7 +5,7 @@ import { useSet } from '../kit/sets'
 import { parkMap, roadMacro } from './macro'
 
 /** Wet response of a horizontal hard surface; a positive bias collects more standing water, −1 none. Expects float pud, vec2 rip in scope afterwards. */
-const HARD_WET = (soak: string, bias: string) => /* glsl */ `
+export const HARD_WET = (soak: string, bias: string) => /* glsl */ `
 float pud = puddleMask(wpos.xz, ${bias});
 float far_ = length(vViewPosition);
 vec2 rip = pud > 0. && uRain > .01 && far_ < 45. ? rainRipples(wpos.xz) * smoothstep(45., 12., far_) : vec2(0.);
@@ -19,14 +19,24 @@ vec2 rip = pud > 0. && uRain > .01 && far_ < 45. ? rainRipples(wpos.xz) * smooth
   normal = normalize(mix(normal, worldToView(vec3(-rip.x * .22 - breeze.x, 1., -rip.y * .22 - breeze.y)), pud));
 }
 `
-const HARD_OUT = /* glsl */ `
+/** Mirror image over a wet hard surface. `fit` says how well this point lies in the mirrored plane, 0..1. */
+export const hardOut = (fit: string) => /* glsl */ `
 if (uReflOn > 0. && uWetness > .02) {
-  float w_ = max(pud, uWetness * .55) * uReflOn * onPlane(wpos.y);
+  float w_ = max(pud, uWetness * .55) * uReflOn * ${fit};
   float ndv_ = saturate(dot(normal, normalize(vViewPosition)));
   float f_ = .02 + .98 * pow(1. - ndv_, 5.);
   outgoingLight -= reflectedLight.indirectSpecular * w_;
   outgoingLight += mirror(rip * .5 + (normal.xy - vNormal.xy) * .25, mix(.42, .0, pud)) * f_ * w_;
 }
+`
+const HARD_OUT = hardOut('onPlane(wpos.y)')
+/** Grass with its tiling hidden and broad patches of lush and dry. Expects the grass set and uMetres; leaves g1, g2, g3, three sizes of noise. */
+export const GRASS_COLOUR = /* glsl */ `
+float g1 = texture2D(uNoise, wpos.xz * .0063).r, g2 = texture2D(uNoise, wpos.xz * .031 + .2).g, g3 = texture2D(uNoise, wpos.xz * .17).b;
+#ifdef USE_MAP
+{ vec2 q = mat2(.6, .8, -.8, .6) * wpos.xz / (uMetres * 2.9) + .17; diffuseColor.rgb = diffuse * mix(texture2D(map, vMapUv).rgb, texture2D(map, q).rgb, .45); }
+#endif
+diffuseColor.rgb *= mix(vec3(.82, .92, .72), vec3(1.16, 1.1, .82), g1) * (.78 + .44 * g2);
 `
 export interface GroundMaterials { road: THREE.MeshStandardMaterial; paint: THREE.MeshStandardMaterial; kerb: THREE.MeshStandardMaterial; walk: THREE.MeshStandardMaterial; city: THREE.MeshStandardMaterial; park: THREE.MeshStandardMaterial; lawn: THREE.MeshStandardMaterial; rumble: THREE.MeshStandardMaterial; dispose(): void }
 
@@ -127,13 +137,6 @@ ${extra}`,
   const city = paving('city', mStone, '')
   useSet(city, 'sidewalk', { metres: mStone })
 
-  const grassColour = /* glsl */ `
-float g1 = texture2D(uNoise, wpos.xz * .0063).r, g2 = texture2D(uNoise, wpos.xz * .031 + .2).g, g3 = texture2D(uNoise, wpos.xz * .17).b;
-#ifdef USE_MAP
-{ vec2 q = mat2(.6, .8, -.8, .6) * wpos.xz / (uMetres * 2.9) + .17; diffuseColor.rgb = diffuse * mix(texture2D(map, vMapUv).rgb, texture2D(map, q).rgb, .45); }
-#endif
-diffuseColor.rgb *= mix(vec3(.82, .92, .72), vec3(1.16, 1.1, .82), g1) * (.78 + .44 * g2);
-`
   const parkUniforms = { uMetres: mGrass, uGravelM: mGravel, uPark: park, uGravel: { value: null as THREE.Texture | null }, uGravelN: { value: null as THREE.Texture | null }, uHasGravel: { value: 0 } }
   const parkMat = patch(new THREE.MeshStandardMaterial({ color: '#5a6b38', roughness: 0.95 }), {
     key: 'park', uniforms: parkUniforms,
@@ -142,7 +145,7 @@ diffuseColor.rgb *= mix(vec3(.82, .92, .72), vec3(1.16, 1.1, .82), g1) * (.78 + 
     color: /* glsl */ `
 vec4 pk = texture2D(uPark, wpos.xz / 1024. + .5);
 bool inMap = max(abs(wpos.x), abs(wpos.z)) < 500.; if (!inMap) pk = vec4(0., .55, 0., 0.);
-${grassColour}
+${GRASS_COLOUR}
 float litter = smoothstep(.28, .75, pk.g + (g3 - .5) * .5 + (g2 - .5) * .3) * (1. - pk.b * .25);
 vec3 soil = mix(vec3(.105, .075, .043), vec3(.17, .115, .058), g3);
 diffuseColor.rgb = mix(diffuseColor.rgb, soil * (.75 + .5 * g2), litter * .72);
@@ -181,7 +184,7 @@ if (uHasGravel > .5 && stony > .01) { vec3 gn = texture2D(uGravelN, wpos.xz / uG
   loadTextureSet('gravel', '2k').then((s) => { if (s.map) { const u = parkUniforms; u.uGravel.value = s.map; u.uGravelN.value = s.normalMap; u.uGravelM.value = s.metres; u.uHasGravel.value = 1 } })
 
   const lawn = patch(new THREE.MeshStandardMaterial({ color: '#5a6b38', roughness: 0.95 }), {
-    key: 'lawn', uniforms: { uMetres: mGrass }, vpars: 'uniform float uMetres;', uv: xz('uMetres'), pars: 'uniform float uMetres;', color: grassColour,
+    key: 'lawn', uniforms: { uMetres: mGrass }, vpars: 'uniform float uMetres;', uv: xz('uMetres'), pars: 'uniform float uMetres;', color: GRASS_COLOUR,
     surface: 'diffuseColor.rgb *= mix(1., .65, uWetness); roughnessFactor = mix(max(roughnessFactor, .82), .55, uWetness);',
   })
   useSet(lawn, 'grass', { metres: mGrass })

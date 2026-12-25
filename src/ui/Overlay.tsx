@@ -25,7 +25,7 @@ import { Turn, useUpright } from './touch/Turn'
 if (touch) document.documentElement.dataset.touch = ''
 
 export function Overlay() {
-  const phase = useGame((s) => s.phase), paused = useGame((s) => s.paused), curtain = useUi((s) => s.curtain), settings = useUi((s) => s.settings), upright = useUpright(phase)
+  const phase = useGame((s) => s.phase), paused = useGame((s) => s.paused), curtain = useUi((s) => s.curtain), waiting = useUi((s) => s.waiting), settings = useUi((s) => s.settings), upright = useUpright(phase)
   useEffect(() => {
     const offs = [registerSystem('ui', watchFlow, -10), registerPad(() => togglePause(), () => { playIntroIfWaiting(); skipIntro() })]
     // leaving the tab must not mean coming back to a wreck
@@ -53,7 +53,7 @@ export function Overlay() {
       {phase === 'finished' && <Results />}
       {paused && driving(phase) && !settings && !upright && <Pause />}
       {settings && <Settings />}
-      <div className="curtain" data-on={curtain || undefined} />
+      <div className="curtain" data-on={curtain || undefined}>{waiting && <p role="status">Getting the road ready</p>}</div>
       {upright && <Turn />}
     </div>
   )

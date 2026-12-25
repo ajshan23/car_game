@@ -3,6 +3,12 @@ import type { CarSpec } from '@/core/types'
 export type Units = 'kmh' | 'mph'
 export const speedIn = (ms: number, u: Units) => Math.abs(ms) * (u === 'kmh' ? 3.6 : 2.236936)
 export const speedUnit = (u: Units) => (u === 'kmh' ? 'km/h' : 'mph')
+export const distanceIn = (m: number, u: Units) => m / (u === 'kmh' ? 1000 : 1609.344)
+export const distanceUnit = (u: Units) => (u === 'kmh' ? 'km' : 'mi')
+/** The air between two cars, to a tenth: metres, or feet for whoever drives in miles. */
+export const gapText = (m: number, u: Units) => (u === 'kmh' ? `${m.toFixed(1)} m` : `${(m * 3.28084).toFixed(1)} ft`)
+/** 12345 → "12,345". The browser's own formatter is too slow to call while the figure is running. */
+export const thousands = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ',')
 const two = (n: number) => (n < 10 ? '0' : '') + n
 
 /** 83.456 → "1:23.456"; no time yet → a dash */

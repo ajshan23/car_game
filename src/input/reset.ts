@@ -2,7 +2,8 @@ import { events } from '@/core/events'
 import { runtime } from '@/core/runtime'
 import { useGame } from '@/core/store'
 import { physics } from '@/physics/index'
-import { ROADS, circuitAt, projectToCircuit, roadAt } from '@/world/layout'
+import { LANES, highwayHere, highwayPos, highwayYaw, onHighway } from '@/world/highway/layout'
+import { ROADS, arena, circuitAt, projectToCircuit, roadAt } from '@/world/layout'
 
 /** The race director knows laps and gaps, so it may take over what the reset key does. Return true when handled. */
 export const resetHook: { run: (() => boolean) | null } = { run: null }
@@ -18,7 +19,11 @@ export function resetPlayer() {
   const { x, z } = car.position, q = car.quaternion
   const facing = Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y))
   let px = 0, pz = 0, yaw = 0
-  if (useGame.getState().mode === 'race') {
+  if (arena.highway) {
+    // the nearest lane of the player's own carriageway, also from the wrong side of the median
+    const { s, lat } = onHighway(x, z, highwayHere()), p = highwayPos(s, LANES.reduce<number>((a, b) => (Math.abs(b - lat) < Math.abs(a - lat) ? b : a), LANES[2]), { x: 0, z: 0 })
+    px = p.x; pz = p.z; yaw = highwayYaw(s)
+  } else if (useGame.getState().mode === 'race') {
     const p = circuitAt(projectToCircuit(x, z).s)
     px = p.x; pz = p.z; yaw = Math.atan2(p.tx, p.tz)
   } else {

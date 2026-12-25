@@ -5,6 +5,10 @@ import { budget } from '@/core/budget'
 import { clamp, lerp, smoothstep } from '@/core/rng'
 import { runtime } from '@/core/runtime'
 import type { Quality } from '@/core/types'
+import { LAMP_COUNT, LAMP_HEIGHT, highwayAt, highwayHere, highwayPoint, highwayPos, highwayY, lampS, onHighway } from '@/world/highway/layout'
+import { LAMP_REACH, wayLamp } from '@/world/highway/light'
+import { lampPhase } from '@/world/highway/plan'
+import { arena } from '@/world/layout'
 import { eyeHeight, MOON_E, MOON_TINT, skyRadiance, SUN_E, transmittance } from './atmosphere'
 import { fogUniforms, surfaceUniforms } from './chunks'
 import { SHADOW_EXTENT, type Clouds } from './clouds'
@@ -133,13 +137,15 @@ export function updateAir(sun: THREE.Vector3, moon: THREE.Vector3, u: DomeUnifor
 
 /* ───────── shadow cascades ───────── */
 interface Cascade { half: number; size: number; ahead: number; every: number; radius: number }
-/** Near one follows the car, middle one the street, the last covers the whole map and only moves with the sun. */
+/** Near one follows the car, middle one the street, the last covers the whole map and only moves with the sun; on the highway, now and then with the car. */
 const CASCADES: Record<Exclude<Quality, 'low'>, Cascade[]> = {
   medium: [{ half: 26, size: 2048, ahead: 14, every: 1, radius: 1.6 }, { half: 120, size: 2048, ahead: 85, every: 3, radius: 1.3 }, { half: 730, size: 2048, ahead: 0, every: 0, radius: 1.1 }],
   high: [{ half: 24, size: 2048, ahead: 14, every: 1, radius: 1.9 }, { half: 125, size: 3072, ahead: 90, every: 2, radius: 1.3 }, { half: 730, size: 4096, ahead: 0, every: 0, radius: 1.2 }],
   ultra: [{ half: 26, size: 4096, ahead: 14, every: 1, radius: 3 }, { half: 130, size: 4096, ahead: 95, every: 1, radius: 1.6 }, { half: 730, size: 4096, ahead: 0, every: 0, radius: 1.2 }],
 }
 const LIGHT_DIST = 900
+/** On the highway the last cascade reaches from a little behind the car as far ahead as it can, and is drawn again after so many metres. */
+const FAR_AHEAD = 380, FAR_STEP = 90
 const UP = new THREE.Vector3(0, 1, 0), ax = new THREE.Vector3(), ay = new THREE.Vector3(), centre = new THREE.Vector3(), fwd = new THREE.Vector3()
 
 export class SunLights {
@@ -150,6 +156,8 @@ export class SunLights {
   private readonly farDir = new THREE.Vector3()
   private geometries = -1
   private farAge = 0
+  private farX = 0
+  private farZ = 0
   constructor(quality: Quality) {
     this.spec = quality === 'low' ? [] : CASCADES[quality]
     this.lights = Array.from({ length: Math.max(1, this.spec.length) }, (_, i) => {
@@ -189,12 +197,15 @@ export class SunLights {
       if (s.every === 0) {
         // static world: redraw when the light has turned or something new has loaded
         const turned = this.farDir.x * dx + this.farDir.y * dy + this.farDir.z * dz < 0.999985
-        due = (turned && this.farAge > 1.5) || (geometries !== this.geometries && this.farAge > 0.4) || this.farAge > 20
+        const x = arena.highway ? camera.position.x + fwd.x * FAR_AHEAD : 0, z = arena.highway ? camera.position.z + fwd.z * FAR_AHEAD : 0
+        const left = Math.hypot(x - this.farX, z - this.farZ) > (arena.highway ? FAR_STEP : 0)
+        due = left || (turned && this.farAge > 1.5) || (geometries !== this.geometries && this.farAge > 0.4) || this.farAge > 20
+        if (due && peak >= 1e-4) { this.farX = x; this.farZ = z }
         if (due) { this.farDir.set(dx, dy, dz); this.farAge = 0; this.geometries = geometries }
       }
       if (peak < 1e-4) due = false
       if (due) {
-        const tx = s.every ? camera.position.x + fwd.x * s.ahead : 0, tz = s.every ? camera.position.z + fwd.z * s.ahead : 0, ty = s.every ? clamp(camera.position.y - 4, 0, 40) : 0
+        const tx = s.every ? camera.position.x + fwd.x * s.ahead : this.farX, tz = s.every ? camera.position.z + fwd.z * s.ahead : this.farZ, ty = arena.highway ? camera.position.y - 4 : s.every ? clamp(camera.position.y - 4, 0, 40) : 0
         const texel = (2 * s.half) / s.size
         const px = Math.round((tx * ax.x + ty * ax.y + tz * ax.z) / texel) * texel, py = Math.round((tx * ay.x + ty * ay.y + tz * ay.z) / texel) * texel
         const pz = tx * dx + ty * dy + tz * dz
@@ -296,11 +307,16 @@ const FIELD_HALF = 512, LAMP_H = 7.4, POOL = 8, LAMP_R = 30
 const LAMP_COLOR = new THREE.Color(1, 0.74, 0.46)
 /** Where a lamp's light leaves it, relative to the foot of the pole: out over the road along local +Z. */
 const HEAD_REACH = 1.6
+/** Marks a pooled lamp for the shaders: in the city its diffuse light mostly comes from the baked field, on the highway cars need all of it. */
+const POOLED = 1.99, POOLED_WAY = 1.997
 
 /**
  * Hundreds of lamps with two instruments: a top-down map of all their pools of light, sampled by every material, and
  * eight real point lights on the nearest ones for highlights and modelling. Lights fade with distance to the camera's
  * focus, so handing one from lamp to lamp never pops.
+ *
+ * The highway's lamps stand in a row, so there the pools need no map: every surface works them out from its place on the road, see
+ * wayPool() in src/world/highway/light.ts. The point lights go to the next eight along the median.
  */
 export class Lamps {
   readonly group = new THREE.Group()
@@ -312,9 +328,10 @@ export class Lamps {
   private readonly dist = new Float32Array(POOL)
   private signature = -1
   private age = 1
+  private way = false
   constructor() {
     this.lights = Array.from({ length: POOL }, () => {
-      const l = new THREE.PointLight(LAMP_COLOR, 0, LAMP_R, 1.99)
+      const l = new THREE.PointLight(LAMP_COLOR, 0, LAMP_R, POOLED)
       this.group.add(l)
       return l
     })
@@ -333,10 +350,31 @@ export class Lamps {
   }
   update(gl: THREE.WebGLRenderer, camera: THREE.Camera, dt: number) {
     const on = light.lamps, e = 0.66 * on
+    if (arena.highway !== this.way) {
+      this.way = arena.highway; this.age = 1
+      for (const l of this.lights) { l.intensity = 0; l.distance = this.way ? LAMP_REACH : LAMP_R; l.decay = this.way ? POOLED_WAY : POOLED }
+      surfaceUniforms.uLampFieldP.value.set(0, 0, 0, 1 / (2 * FIELD_HALF)); wayLamp.value.set(0, 0, 0, 0)
+    }
+    if (this.way) { this.line(camera, on); return }
     surfaceUniforms.uLampFieldP.value.set(LAMP_COLOR.r * e, LAMP_COLOR.g * e, LAMP_COLOR.b * e, 1 / (2 * FIELD_HALF))
     this.age += dt
     if (this.age > 0.12) { this.age = 0; if (on > 0) { this.bake(gl); this.assign(camera) } }
     if (on <= 0) for (const l of this.lights) l.intensity = 0
+  }
+  private line(camera: THREE.Camera, on: number) {
+    const { s } = onHighway(camera.position.x, camera.position.z, here), e = 0.82 * on
+    wayLamp.value.set(LAMP_COLOR.r * e, LAMP_COLOR.g * e, LAMP_COLOR.b * e, lampPhase(s) % 1)
+    if (on <= 0) { for (const l of this.lights) l.intensity = 0; return }
+    camera.getWorldDirection(fwd); highwayAt(s, road)
+    // counted in lamps: the eight around a point some way ahead, each dark by the time it is handed on
+    const focus = lampPhase(s + 55 * (fwd.x * road.tx + fwd.z * road.tz)), first = Math.floor(focus) - POOL / 2 + 1
+    for (let i = first; i < first + POOL; i++) {
+      const l = this.lights[((i % POOL) + POOL) % POOL], at = lampS(((i % LAMP_COUNT) + LAMP_COUNT) % LAMP_COUNT)
+      highwayPos(at, 0, spot)
+      l.position.set(spot.x, highwayY(at) + LAMP_HEIGHT - 0.2, spot.z)
+      l.intensity = 0.66 * LAMP_HEIGHT * LAMP_HEIGHT * on * (1 - smoothstep(POOL / 2 - 1.3, POOL / 2, Math.abs(i - focus)))
+      l.updateMatrixWorld()
+    }
   }
   private bake(gl: THREE.WebGLRenderer) {
     let sig = 0, n = 0
@@ -379,13 +417,17 @@ export class Lamps {
   }
   dispose() { this.field.dispose(); this.quads.geometry.dispose(); (this.quads.material as THREE.Material).dispose(); this.quads.dispose(); for (const l of this.lights) l.dispose() }
 }
+const here = highwayHere(), road = highwayPoint(), spot = { x: 0, z: 0 }
 const head = new THREE.Vector3(), m4 = new THREE.Matrix4(), scl = new THREE.Vector3(2 * LAMP_R, 2 * LAMP_R, 1), qt = new THREE.Quaternion()
 function headOf(p: { x: number; y: number; z: number; qx: number; qy: number; qz: number; qw: number }, out: THREE.Vector3) {
   return out.set(0, LAMP_H, HEAD_REACH).applyQuaternion(qt.set(p.qx, p.qy, p.qz, p.qw)).add(ax.set(p.x, p.y, p.z))
 }
 
+/** The shadow map is laid out for the city and its hills. The ring reaches further, so there it is drawn this much larger. */
+const WAY_CLOUDS = 1.8
 /** Hands the cloud shadow map and how far it has drifted to every lit material. */
 export function publishCloudShadow(clouds: Clouds) {
   surfaceUniforms.uCloudShadow.value = clouds.shadow.texture
-  surfaceUniforms.uCloudShadowP.value.set(1 / (2 * SHADOW_EXTENT), clouds.shadowDrift.x, clouds.shadowDrift.y, clouds.ready ? 0.96 : 0)
+  const k = arena.highway ? WAY_CLOUDS : 1
+  surfaceUniforms.uCloudShadowP.value.set(1 / (2 * SHADOW_EXTENT * k), clouds.shadowDrift.x * k, clouds.shadowDrift.y * k, clouds.ready ? 0.96 : 0)
 }

@@ -23,7 +23,7 @@ export class FakePhysics implements PhysicsApi {
     return v
   }
   despawnVehicle(id: string) { this.vehicles.delete(id); this.yaw.delete(id); this.target.delete(id) }
-  teleport() {} repair() {} setRaceBarriers() {} setHold() {} interpolate() {} applyImpulse() {}
+  teleport() {} repair() {} setRaceBarriers() {} setHold() {} interpolate() {} applyImpulse() {} buildHighway() {}
   raycast() { return null }
   setControls(id: string, c: object) { Object.assign(this.vehicles.get(id)!.controls, c) }
   setTarget(id: string, v: number, x: number, z: number) { const t = this.target.get(id); if (t) { t.v = v; t.x = x; t.z = z } else this.target.set(id, { v, x, z }) }

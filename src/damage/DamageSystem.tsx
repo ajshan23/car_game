@@ -260,7 +260,7 @@ class DamageRuntime {
   update(dt: number) {
     const t0 = performance.now()
     this.skin.update()
-    for (const [id, r] of this.records) if (!runtime.vehicles.has(id)) { r.map?.dispose(); this.skin.forget(id); this.skids.forget(id); this.records.delete(id) }
+    for (const [id, r] of this.records) if (!runtime.vehicles.has(id)) { r.map?.dispose(); this.debris.forget(id); this.skin.forget(id); this.skids.forget(id); this.records.delete(id) }
     let shipped = false
     for (const [id, v] of runtime.vehicles) {
       const rec = this.record(id), vis = visuals.get(id)

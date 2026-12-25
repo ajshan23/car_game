@@ -12,7 +12,7 @@ import type { PhysicsApi, Pose, RayHit, SpawnOptions } from './api'
 import { ContactReporter } from './contacts'
 import { MEMBER } from './groups'
 import { PropField } from './props'
-import { buildFlat, buildStatics, type Statics } from './statics'
+import { buildFlat, buildHighway, buildStatics, type Statics } from './statics'
 import { TrafficVehicle } from './traffic'
 import { FullVehicle, type SimVehicle, type SurfaceFn } from './vehicle'
 
@@ -33,6 +33,7 @@ export class Simulation implements PhysicsApi {
   private queue!: RAPIER.EventQueue
   private statics!: Statics
   private props: PropField | null = null
+  private highway = false
   private contacts!: ContactReporter
   private starting: Promise<void> | null = null
   private readonly surface: SurfaceFn
@@ -128,6 +129,7 @@ export class Simulation implements PhysicsApi {
 
   setTarget(id: string, speed: number, x: number, z: number) { const v = this.sims.get(id); if (v instanceof TrafficVehicle) v.setTarget(speed, x, z) }
   setRaceBarriers(active: boolean) { if (this.ready) this.statics.setRaceBarriers(active) }
+  buildHighway() { if (this.ready && !this.highway) { this.highway = true; buildHighway(this.world, this.statics.info); this.world.step(this.queue) } }
   setHold(id: string, held: boolean) { const v = this.sims.get(id); if (v) v.held = held }
 
   step(dt: number) {

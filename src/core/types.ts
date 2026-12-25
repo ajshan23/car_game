@@ -218,12 +218,26 @@ export interface PropPlacement { id: number; kind: PropKind; x: number; z: numbe
 export interface PropState { id: number; kind: PropKind; moved: boolean; x: number; y: number; z: number; qx: number; qy: number; qz: number; qw: number }
 
 export type Phase = 'boot' | 'intro' | 'menu' | 'garage' | 'grid' | 'racing' | 'finished' | 'roaming'
-export type GameMode = 'race' | 'freeroam'
+export type GameMode = 'race' | 'freeroam' | 'highway'
 export type CameraMode = 'chase' | 'chaseFar' | 'hood' | 'cockpit' | 'cinematic' | 'orbit' | 'free'
 export type Difficulty = 'easy' | 'normal' | 'hard'
 export type Quality = 'low' | 'medium' | 'high' | 'ultra'
 
 export interface RaceEntry { id: string; name: string; carId: CarId; lap: number; s: number; progress: number; position: number; finished: boolean; lastLap: number; bestLap: number; totalTime: number; gap: number; /** seconds added for false starts */ penalty: number }
+/** A run on the highway. Written by race/highway.ts, read by the display. */
+export interface HighwayState {
+  /** metres along the ring, metres right of the median; distance covered and seconds driven in this run */
+  s: number; lat: number; distance: number; time: number
+  /** m/s, this run's highest */
+  topSpeed: number
+  score: number
+  /** multiplier for the next pass, 1 when there is no streak, and how much of its time is left, 0..1 */
+  combo: number; comboLeft: number
+  /** cars overtaken, and how many of them with hardly any room */
+  passes: number; close: number
+  /** best score so far, kept between visits; `record` once this run has beaten it */
+  best: number; record: boolean
+}
 export interface RaceState {
   laps: number
   countdown: number

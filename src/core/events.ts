@@ -39,6 +39,12 @@ export interface GameEvents {
   'race:lap': { vehicleId: string; lap: number; time: number; best: boolean }
   'race:finish': { vehicleId: string; position: number }
   'race:overtake': { vehicleId: string; position: number }
+  /** the player overtook a car on the highway; `gap` is the air between the two in metres, `combo` the multiplier already applied to `points` */
+  'highway:pass': { vehicleId: string; gap: number; close: boolean; points: number; combo: number; x: number; y: number; z: number }
+  /** a crash ended a streak worth having */
+  'highway:bust': { combo: number }
+  /** the car is finished, and with it the run */
+  'highway:over': { score: number; record: boolean }
   'npc:nearmiss': { x: number; y: number; z: number; speed: number }
   'npc:scream': { x: number; y: number; z: number }
   'npc:horn': { x: number; y: number; z: number; vehicleId: string }

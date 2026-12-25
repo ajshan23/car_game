@@ -130,30 +130,55 @@ function outskirts(): { x: number; z: number; kind: TreeKind; scale: number }[] 
   return out
 }
 
-export function createTrees(gl: THREE.WebGLRenderer) {
-  const group = new THREE.Group(); group.name = 'trees'
-  const bark = barkMaterial(), leaf = leafMaterial(), fields: LodField[] = [], models: { kind: TreeKind; bark: THREE.BufferGeometry; leaf: THREE.BufferGeometry }[] = []
+export interface TreeSpot { x: number; y: number; z: number; scale: number; yaw: number }
+export interface TreeKit {
+  /** Many trees of one kind and shape, sorted by distance every frame. */
+  sow(kind: TreeKind, variant: number, trees: readonly TreeSpot[]): LodField
+  /** Takes a field away again and leaves the models it borrowed alone. */
+  clear(f: LodField): void
+}
+let kit: TreeKit | null = null
+/** Models, photographs and materials of the city's trees, for whoever else plants some. Null until the city has made them. */
+export const treeKit = () => kit
+
+function createKit(gl: THREE.WebGLRenderer): TreeKit & { dispose(): void } {
+  const bark = barkMaterial(), leaf = leafMaterial(), models: { kind: TreeKind; bark: THREE.BufferGeometry; leaf: THREE.BufferGeometry }[] = []
   const lods = KINDS.flatMap((kind) => Array.from({ length: VARIANTS }, (_, v) => { const seed = 100 + KINDS.indexOf(kind) * 17 + v * 5, a = grow(kind, seed, 0), b = grow(kind, seed, 1); const near = { kind, bark: a.bark.build(), leaf: a.leaf.build() }; models.push(near); return { kind, near, mid: { bark: b.bark.build(), leaf: b.leaf.build() } } }))
   const atlas = bakeImpostors(gl, models), card = impostorMaterial(models.length, atlas)
-  const far = [...TREES.map((t, i) => ({ ...t, i })), ...outskirts().map((t, i) => ({ ...t, i: -1 - i }))]
-  const q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), m4 = new THREE.Matrix4(), up = THREE.Object3D.DEFAULT_UP, r = mulberry32(3)
-  KINDS.forEach((kind, ki) => {
-    const part = (geometry: THREE.BufferGeometry, material: THREE.Material): LodPart => ({ geometry, material, cast: true })
-    const H = TREE_H[kind] * 1.06, plane = new THREE.PlaneGeometry(H, H).translate(0, H / 2 - 0.1, 0)
-    for (let v = 0; v < VARIANTS; v++) {
-      const L = lods[ki * VARIANTS + v], mine = far.filter((t) => t.kind === kind && ((t.i < 0 ? -t.i : (t as { seed?: number }).seed ?? 0) % VARIANTS) === v)
-      const f = new LodField(mine.length, [
+  const p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(), m4 = new THREE.Matrix4(), up = THREE.Object3D.DEFAULT_UP
+  const shared = new Set<THREE.BufferAttribute | THREE.InterleavedBufferAttribute>(lods.flatMap((l) => [l.near.bark, l.near.leaf, l.mid.bark, l.mid.leaf]).map((g) => g.getAttribute('position') as THREE.BufferAttribute))
+  return {
+    sow(kind, variant, trees) {
+      const part = (geometry: THREE.BufferGeometry, material: THREE.Material): LodPart => ({ geometry, material, cast: true })
+      const H = TREE_H[kind] * 1.06, row = KINDS.indexOf(kind) * VARIANTS + variant, L = lods[row], radii = new Float32Array(trees.length)
+      const f = new LodField(trees.length, [
         { to: NEAR, parts: [part(L.near.bark, bark), part(L.near.leaf, leaf)] }, { to: MID, parts: [part(L.mid.bark, bark), part(L.mid.leaf, leaf)] },
-        { to: 2600, parts: [{ geometry: plane, material: card, cast: false }] },
+        { to: 2600, parts: [{ geometry: new THREE.PlaneGeometry(H, H).translate(0, H / 2 - 0.1, 0), material: card, cast: false }] },
       ], (i) => radii[i], { state: true })
-      const radii = new Float32Array(mine.length)
-      mine.forEach((t, i) => { const y = t.i < 0 ? groundHeight(t.x, t.z) : surfaceHeight(t.x, t.z) - (roadSDF(t.x, t.z) < 6 ? 0 : 0.05); radii[i] = H * t.scale * 0.62; f.set(i, m4.compose(p.set(t.x, y, t.z), q.setFromAxisAngle(up, r() * 6.283), s.setScalar(t.scale))); f.state![i] = ki * VARIANTS + v })
-      fields.push(f); group.add(f.group)
-    }
-  })
+      trees.forEach((t, i) => { radii[i] = H * t.scale * 0.62; f.set(i, m4.compose(p.set(t.x, t.y, t.z), q.setFromAxisAngle(up, t.yaw), s.setScalar(t.scale))); f.state![i] = row })
+      return f
+    },
+    clear(f) {
+      // three frees every buffer a geometry holds, also those the other map still draws with, and their data left the page long ago
+      f.group.traverse((o) => { const g = (o as THREE.Mesh).geometry; if (g && shared.has(g.getAttribute('position'))) { for (const k in g.attributes) if (k !== 'aState') g.deleteAttribute(k); g.setIndex(null) } })
+      f.dispose()
+    },
+    dispose() { atlas.dispose(); bark.dispose(); leaf.dispose(); card.dispose() },
+  }
+}
+
+export function createTrees(gl: THREE.WebGLRenderer) {
+  const group = new THREE.Group(); group.name = 'trees'
+  const made = createKit(gl), fields: LodField[] = [], r = mulberry32(3); kit = made
+  const far = [...TREES.map((t, i) => ({ ...t, i })), ...outskirts().map((t, i) => ({ ...t, i: -1 - i }))]
+  for (const kind of KINDS) for (let v = 0; v < VARIANTS; v++) {
+    const mine = far.filter((t) => t.kind === kind && ((t.i < 0 ? -t.i : (t as { seed?: number }).seed ?? 0) % VARIANTS) === v)
+    const f = made.sow(kind, v, mine.map((t) => ({ x: t.x, y: t.i < 0 ? groundHeight(t.x, t.z) : surfaceHeight(t.x, t.z) - (roadSDF(t.x, t.z) < 6 ? 0 : 0.05), z: t.z, scale: t.scale, yaw: r() * 6.283 })))
+    fields.push(f); group.add(f.group)
+  }
   return {
     group,
     update(cam: THREE.Vector3) { for (const f of fields) f.update(cam) },
-    dispose() { for (const f of fields) f.dispose(); atlas.dispose(); bark.dispose(); leaf.dispose(); card.dispose() },
+    dispose() { for (const f of fields) f.dispose(); made.dispose(); if (kit === made) kit = null },
   }
 }

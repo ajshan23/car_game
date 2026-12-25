@@ -4,7 +4,8 @@ import { clamp, damp, lerp, smoothstep } from '@/core/rng'
 import { runtime } from '@/core/runtime'
 import { useGame } from '@/core/store'
 import type { Phase, VehicleState } from '@/core/types'
-import { cityMask, districtAt, LAKE, SEA_Z, STANDS, type Stand } from '@/world/layout'
+import { highwayY } from '@/world/highway/layout'
+import { arena, cityMask, districtAt, LAKE, SEA_Z, STANDS, type Stand } from '@/world/layout'
 import { BUILDINGS } from '@/world/placements'
 import { airCutoff, distanceGain, SOUND_SPEED, Surroundings } from './acoustics'
 import { Params, Tap, type Glide, type Graph } from './graph'
@@ -44,7 +45,10 @@ class StandVoice {
 
 /** Everything that is not a vehicle or an event: weather, places, people, echoes, music. */
 export class Scene {
-  readonly surroundings = new Surroundings(BUILDINGS)
+  private readonly streets = new Surroundings(BUILDINGS)
+  /** nothing on the ring road throws a sound back */
+  private readonly fields = new Surroundings([])
+  get surroundings() { return arena.highway ? this.fields : this.streets }
   private g: Graph
   private amb: AudioWorkletNode
   private a: Params<AmbKey>
@@ -116,14 +120,14 @@ export class Scene {
     for (let i = 0; i < this.heat.length; i++) this.heat[i] = damp(this.heat[i], racing ? 0.26 : 0.06, 0.55, dt)
     for (const c of this.crowd) c.update(c.stand ? this.heat[c.stand.id] : 0, presence)
 
-    /* places */
-    const city = cityMask(x, z), high = smoothstep(120, 20, y), day = 1 - e.night, dry = 1 - smoothstep(0.05, 0.35, e.rain), district = districtAt(x, z)
-    const sea = smoothstep(150, 8, SEA_Z - z), lake = smoothstep(70, 0, (Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz) - 1) * 60)
+    /* places; around the ring road there is open country, whatever the city's map says about these coordinates */
+    const open = arena.highway, city = open ? 0 : cityMask(x, z), high = smoothstep(120, 20, open ? y - highwayY(runtime.highway.s) : y), day = 1 - e.night, dry = 1 - smoothstep(0.05, 0.35, e.rain), district = districtAt(x, z)
+    const sea = open ? 0 : smoothstep(150, 8, SEA_Z - z), lake = open ? 0 : smoothstep(70, 0, (Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz) - 1) * 60)
     const p = this.a, wind = clamp(Math.hypot(e.windX, e.windZ) / 11, 0, 1)
     p.set('active', presence > 0 ? 1 : 0)
     p.set('city', city * (district === 'downtown' ? 1 : 0.6) * lerp(1, 0.6, e.night)); p.set('birds', clamp((1 - city) + (district === 'residential' ? 0.35 : 0.08), 0, 1) * day * dry * high)
     p.set('crickets', (1 - city) * e.night * dry * high); p.set('sea', sea); p.set('gulls', sea * day * dry * 0.8); p.set('lake', lake * high)
-    p.set('rain', e.rain); p.set('wind', clamp(0.15 + wind + (1 - high) * 0.4, 0, 1)); this.bed.to(presence * lerp(1, 0.75, ear.attached))
+    p.set('rain', e.rain); p.set('wind', clamp((open ? 0.4 : 0.15) + wind + (1 - high) * 0.4, 0, 1)); this.bed.to(presence * lerp(1, 0.75, ear.attached))
     const onRoof = e.rain * ear.cabin
     this.roofTap.set(onRoof > 0.004); this.roof.set('roof', onRoof)
 
@@ -132,12 +136,14 @@ export class Scene {
     this.g.street.to(0.34 * enclosed * inside); this.g.open.to(0.11 * (1 - enclosed) * inside)
 
     /* score */
-    const want = SCORE[phase]
+    const run = open && phase === 'roaming', want = run ? 'race' : SCORE[phase]
     if (want !== this.musicState) { this.musicState = want; this.music.port.postMessage({ t: 'state', state: want, now: phase === 'finished' }) }
     const v = runtime.player, r = runtime.race
     let last = false
     for (let i = 0; i < r.entries.length; i++) if (r.entries[i].id === runtime.playerId) last = r.laps > 1 && r.entries[i].lap >= r.laps
-    this.m.set('energy', phase === 'racing' ? clamp(0.35 + 0.35 * smoothstep(10, 75, v ? Math.abs(v.speed) : 0) + (last ? 0.3 : 0), 0, 1) : phase === 'intro' ? 0.55 : 0.3)
+    const pace = smoothstep(10, 75, v ? Math.abs(v.speed) : 0)
+    // on the highway the lead comes in with the streak, most of it with the first few cars
+    this.m.set('energy', run ? 0.3 + 0.25 * pace + 0.4 * (1 - 1 / Math.max(1, runtime.highway.combo)) : phase === 'racing' ? clamp(0.35 + 0.35 * pace + (last ? 0.3 : 0), 0, 1) : phase === 'intro' ? 0.55 : 0.3)
     this.m.set('muffle', clock.paused ? 0.85 : 0)
   }
 }

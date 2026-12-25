@@ -1,6 +1,8 @@
 import { create } from 'zustand'
 import { reducedMotion } from '@/camera/view'
 import { cinema } from '@/cinematic/cinema'
+import { peekCar } from '@/cars/carAsset'
+import { TRAFFIC_IDS } from '@/cars/specs'
 import { BACKDROP, BACKDROP_STILL, INTRO, INTRO_STILL, type Cue } from '@/cinematic/shots'
 import { clearStage, cueHeadlights, cueEngine, cueRev, heroCar, lapCar, stageHero, stageLapper } from '@/cinematic/stage'
 import { events } from '@/core/events'
@@ -12,25 +14,41 @@ import type { GameMode } from '@/core/types'
 import { physics } from '@/physics/index'
 import { immerse } from '@/pwa'
 import { setWeather } from '@/sky/weather'
+import { scenery } from '@/world/highway/live'
 import { CIRCUIT_LENGTH } from '@/world/layout'
 import { flags } from './flags'
 import { borrowSky, returnSky } from './settings'
 
 /** What the overlay shows on top of the phase. Everything that changes `phase` before a session lives in this file. */
-interface UiState { ready: boolean; curtain: boolean; title: boolean; settings: boolean; pad: boolean }
-export const useUi = create<UiState>(() => ({ ready: false, curtain: false, title: false, settings: false, pad: false }))
+interface UiState { ready: boolean; curtain: boolean; /** the curtain has been down long enough to say why */ waiting: boolean; title: boolean; settings: boolean; pad: boolean }
+export const useUi = create<UiState>(() => ({ ready: false, curtain: false, waiting: false, title: false, settings: false, pad: false }))
 const ui = (p: Partial<UiState>) => useUi.setState(p)
 const phase = () => useGame.getState().phase
 export const DAWN = 6.35
 
 const CURTAIN_MS = 260
+/** Whatever is still missing after this long will have to arrive in front of the player, ms. */
+const PATIENCE = 12000
+/** Everybody else's cars, and the road if it is not the city's: solid things nobody can see are no fun to meet. */
+const roadReady = (mode: GameMode) => () => mode === 'race' || (TRAFFIC_IDS.map(peekCar).every(Boolean) && (mode !== 'highway' || scenery.complete))
 let busy = false
-/** Dip to black around a hard change, so nothing is seen popping in. */
-function through(fn: () => void) {
+/** Dip to black around a hard change, so nothing is seen popping in, and stay there until `ready`. */
+function through(fn: () => void, ready?: () => boolean) {
   if (busy) return
   busy = true
   ui({ curtain: true })
-  setTimeout(() => { fn(); setTimeout(() => { ui({ curtain: false }); busy = false }, 260) }, CURTAIN_MS)
+  setTimeout(() => {
+    fn()
+    const from = performance.now()
+    if (ready) clock.hold = 0.04
+    const look = () => {
+      const waited = performance.now() - from
+      if (ready && waited < PATIENCE && !ready()) { if (waited > 900) ui({ waiting: true }); setTimeout(look, 40); return }
+      clock.hold = 1
+      ui({ curtain: false, waiting: false }); busy = false
+    }
+    setTimeout(look, 260)
+  }, CURTAIN_MS)
 }
 
 function onCue(c: Cue) {
@@ -70,7 +88,7 @@ export function leaveGarage() { through(() => enterMenu()) }
 
 export function startSession(mode: GameMode) {
   if (device.touch) immerse()
-  through(() => begin(mode))
+  through(() => begin(mode), roadReady(mode))
 }
 function begin(mode: GameMode) {
   cinema.stop(); clearStage(); returnSky(0)
@@ -99,7 +117,7 @@ export function restart() {
     set({ paused: false })
     events.emit('session:end', {})
     setTimeout(() => { between = false; begin(mode) }, 90)
-  })
+  }, roadReady(useGame.getState().mode))
 }
 export const driving = (p = phase()) => p === 'grid' || p === 'racing' || p === 'roaming' || p === 'finished'
 export function togglePause(on = !useGame.getState().paused) {

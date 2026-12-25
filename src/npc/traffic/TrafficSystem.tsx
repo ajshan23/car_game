@@ -11,6 +11,9 @@ import { MAX_TRAFFIC, TrafficSim, type TrafficView } from './sim'
 
 const view: TrafficView = { x: 0, z: 0, visible: onScreen }
 
+/** Do people drive with their lights on? Off again only when it is clearly brighter, so nobody flickers at dusk. */
+export function lightsOn(were: boolean) { const e = runtime.env; return were ? e.night > 0.25 || e.rain > 0.2 || e.fog > 0.4 : e.night > 0.35 || e.rain > 0.3 || e.fog > 0.5 }
+
 /** Civilian traffic in free roam. Everything it decides goes through `physics`; `carfx` draws the cars. */
 export function TrafficSystem() {
   useEffect(() => {
@@ -28,8 +31,7 @@ export function TrafficSystem() {
         sim.update(dt, time, g.trafficDensity * MAX_TRAFFIC * budget().traffic, view, p, pedWalkers, runtime.env.wetness)
         if ((lightsT -= dt) <= 0) {
           lightsT = 1
-          const e = runtime.env
-          lights = lights ? e.night > 0.25 || e.rain > 0.2 || e.fog > 0.4 : e.night > 0.35 || e.rain > 0.3 || e.fog > 0.5
+          lights = lightsOn(lights)
           for (const d of sim.drivers) if (d.car.controls.headlights !== lights) physics.setControls(d.id, { headlights: lights })
         }
       }, 10),

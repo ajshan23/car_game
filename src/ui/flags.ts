@@ -8,7 +8,7 @@ const num = (k: string, lo: number, hi: number) => { const v = q.get(k); const n
 
 export const flags = {
   skip: q.get('skip') === '1',
-  go: oneOf<GameMode>('go', ['race', 'freeroam']),
+  go: oneOf<GameMode>('go', ['race', 'freeroam', 'highway']),
   car: oneOf('car', Object.keys(SUPERCARS) as SuperCarId[]),
   cam: oneOf<CameraMode>('cam', ['chase', 'chaseFar', 'hood', 'cockpit', 'cinematic', 'free']),
   weather: oneOf<WeatherPreset>('weather', ['clear', 'golden', 'overcast', 'rain', 'storm', 'fog', 'night']),

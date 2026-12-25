@@ -3,6 +3,7 @@ import type { CollisionEvent } from '@/core/events'
 import { smoothstep } from '@/core/rng'
 import { CITY_PLINTH, GUARDRAILS, KERB_RAMP, MAP_HALF, RACE_BARRIERS, cityMask, roadSDF, surfaceHeight, terrainHeight, type Barrier } from '@/world/layout'
 import { OBSTACLES } from '@/world/placements'
+import { HIGHWAY_LENGTH, MEDIAN_HW, OVERPASSES, PIER_LAT, RAIL, highwayAt, highwayHeight, highwayPos, highwayY } from '@/world/highway/layout'
 import { MEMBER } from './groups'
 
 export interface StaticInfo { kind: CollisionEvent['other']; material: NonNullable<CollisionEvent['otherMaterial']> }
@@ -73,6 +74,31 @@ export function buildStatics(world: RAPIER.World): Statics {
   for (const [x, z, hx, hz] of [[m + 2, 0, 2, MAP_HALF + 4], [-m - 2, 0, 2, MAP_HALF + 4], [0, m + 2, MAP_HALF + 4, 2], [0, -m - 2, MAP_HALF + 4, 2]])
     add(RAPIER.ColliderDesc.cuboid(hx, 60, hz).setTranslation(x, 40, z).setFriction(0.1).setRestitution(0), { kind: 'static', material: 'stone' })
   return { info, setRaceBarriers(on) { for (const c of blocks) if (c.isEnabled() !== on) c.setEnabled(on) } }
+}
+
+/** The ring road: median, both rails, the piers of the overpasses, and ground for whoever ends up on the roof. */
+export function buildHighway(world: RAPIER.World, info: Map<number, StaticInfo>) {
+  const add = (d: RAPIER.ColliderDesc, i: StaticInfo) => { const c = world.createCollider(d.setCollisionGroups(MEMBER.static)); info.set(c.handle, i) }
+  const n = Math.round(HIGHWAY_LENGTH / 12), step = HIGHWAY_LENGTH / n, p = { x: 0, z: 0 }
+  for (let i = 0; i < n; i++) {
+    const s = (i + 0.5) * step, t = highwayAt(s), yaw = Math.atan2(t.tx, t.tz), y = highwayY(s)
+    for (const lat of [0, RAIL, -RAIL]) {
+      highwayPos(s, lat, p)
+      const b = { x: p.x, z: p.z, yaw, length: step * (1 - t.k * lat) }
+      // the road climbs at most 40 cm within a segment, so each reaches a little further down and up than what is drawn
+      if (lat === 0) add(segment(b, y - 0.6, y + 1.3, MEDIAN_HW).setFriction(0.3).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min).setRestitution(0.05), { kind: 'barrier', material: 'concrete' })
+      else add(segment(b, y - 0.6, y + 1.3, 0.12).setFriction(0.12).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min).setRestitution(0).setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Min), { kind: 'barrier', material: 'metal' })
+    }
+  }
+  for (const o of OVERPASSES) for (const lat of [PIER_LAT, -PIER_LAT]) {
+    highwayPos(o.s + lat * Math.tan(o.skew), lat, p); const t = highwayAt(o.s)
+    add(RAPIER.ColliderDesc.cuboid(0.6, 4, o.hw).setTranslation(p.x, highwayY(o.s) + 3, p.z).setRotation(yawQuat(Math.atan2(t.tx, t.tz))).setFriction(0.55).setRestitution(0.1), { kind: 'static', material: 'concrete' })
+  }
+  const across = [-120, -60, -30, -22, -17.6, 0, 17.6, 22, 30, 60, 120], w = across.length, verts = new Float32Array(n * w * 3), idx = new Uint32Array(n * (w - 1) * 6)
+  for (let i = 0; i < n; i++) for (let j = 0; j < w; j++) { highwayPos(i * step, across[j], p); const o = (i * w + j) * 3; verts[o] = p.x; verts[o + 1] = highwayHeight(p.x, p.z) - 0.02; verts[o + 2] = p.z }
+  for (let i = 0, o = 0; i < n; i++) for (let j = 0; j + 1 < w; j++) { const a = i * w + j, b = a + 1, c = ((i + 1) % n) * w + j, d = c + 1; idx.set([a, b, c, b, d, c], o); o += 6 }
+  const g = world.createCollider(RAPIER.ColliderDesc.trimesh(verts, idx, RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES).setFriction(0.5).setRestitution(0.05).setCollisionGroups(MEMBER.ground))
+  info.set(g.handle, { kind: 'ground', material: 'ground' })
 }
 
 /** Endless flat ground for the proving-ground tests. */

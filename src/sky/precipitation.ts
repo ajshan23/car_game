@@ -3,6 +3,8 @@ import * as THREE from 'three'
 import { damp, smoothstep } from '@/core/rng'
 import { runtime } from '@/core/runtime'
 import type { Quality } from '@/core/types'
+import { LAMP_HEIGHT, LAMP_STEP } from '@/world/highway/layout'
+import { WAY_POOL, wayLamp } from '@/world/highway/light'
 import { FOG_GLSL, fogUniforms, surfaceUniforms } from './chunks'
 import { GROUND_GLSL, groundUniforms } from './ground'
 import { light } from './lighting'
@@ -13,7 +15,11 @@ const HASH = /* glsl */ `
 vec3 h3(uint n) { uvec3 v = uvec3(n, n * 16807u + 7u, n * 48271u + 13u); v = v * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; return vec3(v) / 4294967295.0; }`
 const LAMP = /* glsl */ `
 uniform sampler2D uLampField; uniform vec4 uLampFieldP;
-vec3 lampGlow(vec3 p) { return uLampFieldP.rgb * textureLod(uLampField, p.xz * uLampFieldP.w + 0.5, 0.0).r * smoothstep(12.0, 5.0, p.y); }`
+${WAY_POOL}
+vec3 lampGlow(vec3 p) {
+  if (uWayAt.w > 0.5) { vec2 w = wayPos(p.xz); return uWayLamp.rgb * wayPool(uWayLamp.w + w.x / ${LAMP_STEP.toFixed(4)}, w.y) * smoothstep(${(LAMP_HEIGHT + 2).toFixed(1)}, ${(LAMP_HEIGHT - 3).toFixed(1)}, p.y - uWayAt.z); }
+  return uLampFieldP.rgb * textureLod(uLampField, p.xz * uLampFieldP.w + 0.5, 0.0).r * smoothstep(12.0, 5.0, p.y);
+}`
 
 const quad = (n: number) => {
   const g = new THREE.InstancedBufferGeometry()
@@ -31,7 +37,7 @@ const shared = {
 function overlayMesh(count: number, vertexShader: string, fragmentShader: string, uniforms: Record<string, THREE.IUniform>, blending: THREE.Blending = THREE.NormalBlending) {
   const m = new THREE.Mesh(quad(count), new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, vertexShader, fragmentShader, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, blending,
-    uniforms: { ...shared, ...overlay.uniforms, ...groundUniforms, uLampField: surfaceUniforms.uLampField, uLampFieldP: surfaceUniforms.uLampFieldP, ...fogUniforms, ...uniforms },
+    uniforms: { ...shared, ...overlay.uniforms, ...groundUniforms, uLampField: surfaceUniforms.uLampField, uLampFieldP: surfaceUniforms.uLampFieldP, uWayLamp: wayLamp, ...fogUniforms, ...uniforms },
   }))
   m.frustumCulled = false
   return m

@@ -55,7 +55,7 @@ export function Settings() {
           <Choice label="Weather" options={WEATHER} value={g.weather} onChange={(w) => setWeather(w, 4)} />
           <Slider label="Time of day" note={g.dynamicWeather ? 'Where the clock starts.' : undefined} min={0} max={23.5} step={0.5} value={g.timeOfDay} format={clockTime} onChange={(timeOfDay) => set({ timeOfDay })} />
           <Choice label="Changing weather" note="The clock runs and fronts move through while you drive." options={ON_OFF} value={g.dynamicWeather} onChange={(dynamicWeather) => set({ dynamicWeather })} />
-          <Slider label="Traffic" note="In free roam." min={0} max={1} step={0.1} value={g.trafficDensity} format={pct} onChange={(trafficDensity) => set({ trafficDensity })} />
+          <Slider label="Traffic" note="In free roam and on the highway." min={0} max={1} step={0.1} value={g.trafficDensity} format={pct} onChange={(trafficDensity) => set({ trafficDensity })} />
         </>}
         {at === 'Picture' && <>
           <Choice label="Quality" note={PICTURE[g.quality] + ((g.quality === 'low') === budget().lightCars ? '' : ' The city and cars change when you next open the game.')} options={QUALITY} value={g.quality} onChange={(quality) => set({ quality, textureRes: textureResFor(quality) })} />

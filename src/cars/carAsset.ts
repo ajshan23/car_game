@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { loadModel } from '@/core/assets'
+import { loadModel, releaseModel } from '@/core/assets'
 import type { CarId } from '@/core/types'
 import { C, CLASS_ROWS, CLASSES, LAMPS, P, PART_COUNT, PARTS, WHEEL_TAGS, type PartName } from './parts'
 
@@ -41,6 +41,7 @@ export interface CarAsset {
   /** by part: a few points spread over the lit surface of a lamp, where its glare comes from */
   glare: THREE.Vector3[][]
   cockpit: THREE.Vector3
+  hood: THREE.Vector3 | null
   /** rgb + metalness, then roughness + clearcoat + clearcoat roughness + spare */
   tableA: Float32Array
   tableB: Float32Array
@@ -333,7 +334,7 @@ function build(id: CarId, heroRoot: THREE.Object3D, lodRoot: THREE.Object3D): Ca
     exhausts: ['Exhaust_L', 'Exhaust_R'].map(locate).filter((p): p is THREE.Vector3 => !!p),
     mirrors: findMirrors(heroRaw, h),
     glare: parts.map((q, i) => (q.present && LIT.has(PARTS[i]) ? glarePoints(heroRaw, i, PARTS[i].includes('Head') || PARTS[i].includes('_F') ? 1 : -1) : [])),
-    cockpit: locate('Cam_Cockpit') ?? new THREE.Vector3(0.35, h * 0.85, 0),
+    cockpit: locate('Cam_Cockpit') ?? new THREE.Vector3(0.35, h * 0.85, 0), hood: locate('Cam_Hood'),
     steerAxis: steeringAxis(heroRaw), tyreNormal, screen, plateText: hasLettering(heroRaw),
   }
 }
@@ -422,7 +423,8 @@ const ready = new Map<CarId, CarAsset>()
 export function loadCar(id: CarId): Promise<CarAsset> {
   let p = cache.get(id)
   if (!p) {
-    p = Promise.all([loadModel(`/models/${id}.glb`), loadModel(`/models/${id}_lod1.glb`)]).then(([a, b]) => { const asset = build(id, a.scene, b.scene); ready.set(id, asset); return asset })
+    const files = [`/models/${id}.glb`, `/models/${id}_lod1.glb`]
+    p = Promise.all(files.map(loadModel)).then(([a, b]) => { const asset = build(id, a.scene, b.scene); files.forEach(releaseModel); ready.set(id, asset); return asset })
     cache.set(id, p)
   }
   return p

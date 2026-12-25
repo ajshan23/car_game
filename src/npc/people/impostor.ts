@@ -29,8 +29,10 @@ export interface ImpostorAtlas { weights: THREE.Texture; normals: THREE.Texture;
 
 export function bakeAtlas(gl: THREE.WebGLRenderer, variants: PersonVariant[]): ImpostorAtlas {
   const rows = Math.ceil((variants.length * POSES * YAWS) / COLS)
-  const rt = new THREE.WebGLRenderTarget(COLS * CW, rows * CH, { count: 2, samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true })
-  for (const t of rt.textures) { t.generateMipmaps = true; t.anisotropy = 4 }
+  // baked with multisampling and depth, about 130 MB, then copied into the two plain textures that stay
+  const rt = new THREE.WebGLRenderTarget(COLS * CW, rows * CH, { count: 2, samples: 4, depthBuffer: true })
+  const out = new THREE.WebGLRenderTarget(rt.width, rt.height, { count: 2, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter })
+  for (const t of out.textures) { t.generateMipmaps = true; t.anisotropy = 4 }
   const data = new Float32Array(PED_TEXELS * YAWS * 4), tex = new THREE.DataTexture(data, PED_TEXELS, YAWS, THREE.RGBAFormat, THREE.FloatType)
   const mat = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3,
@@ -44,7 +46,7 @@ void main() { vec4 info, cols; Pose pose = readPed(uRow, info, cols); vec3 p = p
 void main() { oW = vW; oN = vec4(normalize(vN) * 0.5 + 0.5, 1.0); }`,
   })
   const cam = new THREE.OrthographicCamera(-CELL_W / 2, CELL_W / 2, BOTTOM + CELL_H, BOTTOM, -4, 4)
-  const scene = new THREE.Scene(), mesh = new THREE.Mesh(variants[0].near, mat)
+  const scene = new THREE.Scene(), mesh = new THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>(variants[0].near, mat)
   mesh.frustumCulled = false; scene.add(mesh)
   const keep = { rt: gl.getRenderTarget(), auto: gl.autoClear, color: gl.getClearColor(new THREE.Color()), alpha: gl.getClearAlpha(), shadow: gl.shadowMap.autoUpdate }
   gl.shadowMap.autoUpdate = false
@@ -72,10 +74,17 @@ void main() { oW = vW; oN = vec4(normalize(vN) * 0.5 + 0.5, 1.0); }`,
       gl.setRenderTarget(rt); gl.render(scene, cam)
     }
   }))
-  rt.viewport.set(0, 0, rt.width, rt.height)
+  const copy = new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: { uW: { value: rt.textures[0] }, uN: { value: rt.textures[1] } },
+    vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `uniform sampler2D uW, uN; layout(location = 0) out vec4 oW; layout(location = 1) out vec4 oN;
+void main() { ivec2 p = ivec2(gl_FragCoord.xy); oW = texelFetch(uW, p, 0); oN = texelFetch(uN, p, 0); }`,
+  }), quad = new THREE.PlaneGeometry(2, 2)
+  mesh.geometry = quad; mesh.material = copy
+  gl.setRenderTarget(out); gl.render(scene, cam)
   gl.setRenderTarget(keep.rt); gl.autoClear = keep.auto; gl.setClearColor(keep.color, keep.alpha); gl.shadowMap.autoUpdate = keep.shadow
-  mat.dispose(); tex.dispose()
-  return { weights: rt.textures[0], normals: rt.textures[1], dispose: () => rt.dispose() }
+  mat.dispose(); tex.dispose(); copy.dispose(); quad.dispose(); rt.dispose()
+  return { weights: out.textures[0], normals: out.textures[1], dispose: () => out.dispose() }
 }
 
 export function impostorMaterial(atlas: ImpostorAtlas, rows: number, uniforms: Record<string, THREE.IUniform>): THREE.MeshStandardMaterial {

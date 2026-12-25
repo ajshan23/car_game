@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { CarAsset, CarLod } from '@/cars/carAsset'
-import { visuals, type CarVisual } from '@/cars/CarVisual'
+import { disposeOwn, visuals, type CarVisual } from '@/cars/CarVisual'
 import type { Dent, Shape } from './deform'
 import type { FromWorker, SkinLayout, ToWorker } from './deform.worker'
 
@@ -31,6 +31,7 @@ export class SkinService {
   private readonly inbox: FromWorker[] = []
   /** jobs still out, by vehicle: a panel is cut loose only after it has been bent */
   private readonly pending = new Map<string, number>()
+  /** results up to this job are out of date; kept only while some are still on their way */
   private readonly floor = new Map<string, number>()
   private job = 0
   /** worst main-thread cost of one upload, ms */
@@ -73,10 +74,11 @@ export class SkinService {
   update() {
     const m = this.inbox.shift()
     if (!m) return
-    this.pending.set(m.id, Math.max(0, (this.pending.get(m.id) ?? 1) - 1))
+    const left = (this.pending.get(m.id) ?? 1) - 1, stale = m.job <= (this.floor.get(m.id) ?? 0)
+    if (left > 0) this.pending.set(m.id, left); else { this.pending.delete(m.id); this.floor.delete(m.id) }
     this.workerMs = Math.max(this.workerMs, m.ms)
     const vis = visuals.get(m.id)
-    if (!vis || m.job <= (this.floor.get(m.id) ?? 0) || !m.patches.length) return
+    if (!vis || stale || !m.patches.length) return
     const [car, lod, bucket] = m.key.split(':') as [string, Lod, Bucket]
     if (vis.asset.id !== car) return
     const t0 = performance.now(), g = own(vis, lod, bucket)
@@ -92,10 +94,11 @@ export class SkinService {
 
   /** Straighten a car: back to the shared skin, and ignore results still on their way. */
   forget(id: string) {
-    this.floor.set(id, this.job); this.post({ type: 'forget', id })
+    if (this.busy(id)) this.floor.set(id, this.job)
+    this.post({ type: 'forget', id })
     const vis = visuals.get(id)
     if (!vis) return
-    for (const lod of LODS) for (const b of BUCKETS) if (vis.geo[lod][b] !== vis.asset[lod][b]) { vis.geo[lod][b].dispose(); (vis.geo[lod] as CarLod)[b] = vis.asset[lod][b] }
+    for (const lod of LODS) for (const b of BUCKETS) if (vis.geo[lod][b] !== vis.asset[lod][b]) { disposeOwn(vis.geo[lod][b], vis.asset[lod][b]); (vis.geo[lod] as CarLod)[b] = vis.asset[lod][b] }
     vis.applyGeometry()
   }
   dispose() { this.worker.terminate() }

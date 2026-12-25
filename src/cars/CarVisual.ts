@@ -38,6 +38,16 @@ const _m = new THREE.Matrix4(), _r = new THREE.Matrix4(), _q = new THREE.Quatern
 /** offset xyz + euler xyz per part, written by the damage system: misaligned or flapping panels */
 export const MOTION = 6
 
+/**
+ * Dispose a geometry but not the buffers it shares with `owner`. three deletes the GPU copy of every attribute it finds, and a
+ * car that still draws from one then keeps showing its old shape: later dents go to a new buffer its vertex array never sees.
+ */
+export function disposeOwn(g: THREE.BufferGeometry, owner: THREE.BufferGeometry) {
+  for (const [name, a] of Object.entries(g.attributes)) if (owner.attributes[name] === a) g.deleteAttribute(name)
+  if (g.index === owner.index) g.setIndex(null)
+  g.dispose()
+}
+
 export class CarVisual {
   readonly group = new THREE.Group()
   readonly opaque: THREE.SkinnedMesh
@@ -126,7 +136,7 @@ export class CarVisual {
 
   dispose() {
     this.materials.opaque.dispose(); this.materials.glass.dispose(); this.skeleton.dispose()
-    for (const k of ['hero', 'lod1'] as const) for (const b of ['opaque', 'glass'] as const) if (this.geo[k][b] !== this.asset[k][b]) this.geo[k][b].dispose()
+    for (const k of ['hero', 'lod1'] as const) for (const b of ['opaque', 'glass'] as const) if (this.geo[k][b] !== this.asset[k][b]) disposeOwn(this.geo[k][b], this.asset[k][b])
     this.group.removeFromParent()
   }
 }

@@ -40,20 +40,23 @@ export function noiseTexture(): THREE.DataTexture {
   return noise
 }
 
-const plates = new Map<string, THREE.Texture>()
+const plates = new Map<number, THREE.Texture>()
+/** traffic never stops coming, so cars share a fixed set of plates; two alike are rarely in view together */
+const PLATES = 32
 /** Fictional registration plate. */
 export function plateTexture(id: string): THREE.Texture {
-  const r = mulberry32([...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 17)), pick = (s: string) => s[Math.floor(r() * s.length)]
-  const text = `${pick('ABCDEFGHKLMNPRSTVX')}${pick('ABCDEFGHKLMNPRSTVX')} ${pick('123456789')}${pick('0123456789')}${pick('0123456789')} ${pick('ABCDEFGHKLMNPRSTVX')}`
-  let t = plates.get(text)
+  const slot = ([...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 17) >>> 0) % PLATES
+  let t = plates.get(slot)
   if (t) return t
+  const r = mulberry32(slot * 7919 + 17), pick = (s: string) => s[Math.floor(r() * s.length)]
+  const text = `${pick('ABCDEFGHKLMNPRSTVX')}${pick('ABCDEFGHKLMNPRSTVX')} ${pick('123456789')}${pick('0123456789')}${pick('0123456789')} ${pick('ABCDEFGHKLMNPRSTVX')}`
   const c = document.createElement('canvas'); c.width = 512; c.height = 128
   const x = c.getContext('2d')!
   x.fillStyle = '#eceee8'; x.fillRect(0, 0, 512, 128); x.strokeStyle = '#16181a'; x.lineWidth = 6; x.strokeRect(6, 6, 500, 116)
   x.fillStyle = '#0d4f8b'; x.fillRect(9, 9, 46, 110); x.fillStyle = '#fff'; x.font = '700 26px Archivo Variable, Arial'; x.textAlign = 'center'; x.fillText('AC', 32, 106)
   x.fillStyle = '#111416'; x.font = '700 92px "B612 Mono", Menlo, monospace'; x.textBaseline = 'middle'; x.fillText(text, 284, 70, 430)
   t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8
-  plates.set(text, t)
+  plates.set(slot, t)
   return t
 }
 

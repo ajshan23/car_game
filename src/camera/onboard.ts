@@ -1,5 +1,5 @@
 import { Quaternion, Euler, Vector3 } from 'three'
-import { loadModel } from '@/core/assets'
+import { loadCar } from '@/cars/carAsset'
 import { clamp, smoothstep } from '@/core/rng'
 import type { CarId, VehicleState } from '@/core/types'
 import { CAR_TO_CAMERA, type Pose } from './pose'
@@ -14,12 +14,7 @@ export function anchorsOf(car: VehicleState): Anchors {
   if (!a) {
     const d = car.spec.dims, made: Anchors = { cockpit: new Vector3(d.width * 0.17, d.height * 0.86, 0.02), hood: new Vector3(0, d.height * 0.8, d.wheelbase * 0.5) }
     anchors.set(car.carId, (a = made))
-    void loadModel(`/models/${car.carId}.glb`).then((g) => {
-      const c = g.scene.getObjectByName('Cam_Cockpit'), h = g.scene.getObjectByName('Cam_Hood')
-      g.scene.updateMatrixWorld(true)
-      if (c) c.getWorldPosition(made.cockpit)
-      if (h) h.getWorldPosition(made.hood)
-    }).catch(() => undefined)
+    void loadCar(car.carId).then((m) => { made.cockpit.copy(m.cockpit); if (m.hood) made.hood.copy(m.hood) }).catch(() => undefined)
   }
   return a
 }

@@ -320,7 +320,12 @@ export class Pipeline {
     this.gl.info.autoReset = true
     for (const p of this.passes) p.dispose()
     for (const r of [this.scene, this.lit, this.velocityRT, ...this.history, this.work, ...this.bloom, ...this.bloomUp, ...this.raysRT, ...this.exposure, ...this.focus, this.lensRT]) r?.dispose()
-    this.ao?.dispose()
+    // the pass has no dispose of its own
+    const ao = this.ao
+    if (ao) {
+      for (const r of [ao.writeTargetInternal, ao.readTargetInternal, ao.accumulationRenderTarget, ao.depthDownsampleTarget, ao.bluenoise, ao.depthMipAtlas]) r?.dispose()
+      for (const q of [ao.effectShaderQuad, ao.poissonBlurQuad, ao.effectCompositerQuad, ao.depthDownsampleQuad, ao.accumulationQuad, ao.copyQuad]) q?.material.dispose()
+    }
   }
 }
 const ONE = new THREE.Vector3(1, 1, 1), v3 = new THREE.Vector3(), fwd = new THREE.Vector3()

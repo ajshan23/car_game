@@ -1,6 +1,5 @@
 import * as THREE from 'three'
 import { loadTextureSet } from '@/core/assets'
-import { useGame } from '@/core/store'
 import { GLSL_REFLECT, GLSL_WET, patch } from '../kit/shader'
 import { useSet } from '../kit/sets'
 import { parkMap, roadMacro } from './macro'
@@ -96,7 +95,7 @@ if (diffuseColor.a < .004) discard;
     output: HARD_OUT,
   })
   paint.normalScale.setScalar(0.5)
-  loadTextureSet('asphalt', useGame.getState().textureRes).then((s) => { if (s.normalMap) { paint.normalMap = s.normalMap; paint.normalScale.setScalar(0.55); paint.needsUpdate = true } mAsphalt.value = s.metres })
+  loadTextureSet('asphalt').then((s) => { if (s.normalMap) { paint.normalMap = s.normalMap; paint.normalScale.setScalar(0.55); paint.needsUpdate = true } mAsphalt.value = s.metres })
 
   const kerb = patch(new THREE.MeshStandardMaterial({ color: '#9a9894', roughness: 0.75 }), {
     key: 'kerb', vpars: 'attribute float aRun; varying float vRun;', vend: 'vRun = aRun;', pars: `${GLSL_WET}${GLSL_REFLECT} varying float vRun;`,

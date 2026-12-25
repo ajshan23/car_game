@@ -1,5 +1,6 @@
 /** Everything painted on or let into the asphalt, as thin decals carrying their own analytic edges. */
 import * as THREE from 'three'
+import { dropCanvas } from '@/core/assets'
 import { mulberry32 } from '@/core/rng'
 import { CIRCUIT, CITY_PLINTH, GRID_HW, GRID_SLOTS, INTERSECTIONS, RING_HW, ROADS, circuitAt, cityMask, roadAt, roadSDF, terrainHeight, type Road } from '../layout'
 import { YARDS } from '../plan/buildings'
@@ -41,7 +42,7 @@ export function paintAtlas(): THREE.Texture {
     for (let b = 0; b < 3; b++) { const [sx, sy] = pts[Math.floor(r() * pts.length)]; let bx = sx, by = sy; const dy = r() < 0.5 ? -1 : 1; g.lineWidth = 2.5 + r() * 2; g.beginPath(); g.moveTo(bx, by); for (let i = 0; i < 7; i++) { bx += (r() - 0.3) * 20; by += dy * (6 + r() * 14); if (by > 24 && by < 318) g.lineTo(bx, by) } g.stroke() }
   }
   CELLS.forEach((n, i) => { g.save(); g.translate((i % GRID) * q, Math.floor(i / GRID) * q); g.beginPath(); g.rect(0, 0, q, q); g.clip(); g.fillStyle = g.strokeStyle = '#fff'; draw[n](); g.restore() })
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; t.flipY = false; t.anisotropy = 16; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true
+  const t = dropCanvas(new THREE.CanvasTexture(c)); t.colorSpace = THREE.NoColorSpace; t.flipY = false; t.anisotropy = 16; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true
   return t
 }
 

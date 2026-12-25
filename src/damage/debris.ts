@@ -122,7 +122,12 @@ export class Debris {
       this.place(p)
     }
   }
-  private remove(i: number) { const [p] = this.pieces.splice(i, 1); p.mesh.removeFromParent(); p.mesh.geometry.dispose(); p.materials.opaque.dispose(); p.materials.glass.dispose() }
+  private remove(i: number) {
+    const [p] = this.pieces.splice(i, 1), g = p.mesh.geometry
+    // the vertices belong to the car the piece fell off; only the index is its own
+    for (const name of Object.keys(g.attributes)) g.deleteAttribute(name)
+    p.mesh.removeFromParent(); g.dispose(); p.materials.opaque.dispose(); p.materials.glass.dispose()
+  }
   forget(owner: string) { for (let i = this.pieces.length - 1; i >= 0; i--) if (this.pieces[i].owner === owner) this.remove(i) }
   dispose() { while (this.pieces.length) this.remove(0) }
 }

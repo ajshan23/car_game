@@ -18,38 +18,85 @@ export type TextureSetName =
   | 'facade_glass' | 'facade_office' | 'facade_resi' | 'facade_shop' | 'metal_panel' | 'roof' | 'bark'
 export interface TextureSet { map: THREE.Texture | null; normalMap: THREE.Texture | null; ormMap: THREE.Texture | null; emissiveMap: THREE.Texture | null; metres: number; /** vertical size of a tile that is not square */ metresV: number; color: string; roughness: number }
 
+type Res = '4k' | '2k'
 let ktx2: KTX2Loader | null = null
 const gltf = new GLTFLoader()
 gltf.setMeshoptDecoder(MeshoptDecoder)
 const track = { total: 0, done: 0 }
 const bump = (d: number) => { d ? track.done++ : track.total++; useGame.setState({ progress: track.total ? track.done / track.total : 0 }) }
-async function tracked<T>(p: Promise<T>): Promise<T> { bump(0); try { return await p } finally { bump(1) } }
+async function tracked<T>(p: Promise<T>): Promise<T> { bump(0); try { return await p } finally { bump(1); restWorkers() } }
+
+let rest: ReturnType<typeof setTimeout> | undefined
+/** Each transcoder holds a WASM heap the size of the largest texture it has seen. The pool starts new ones when it is asked again. */
+function restWorkers() {
+  clearTimeout(rest)
+  rest = setTimeout(() => { if (track.done === track.total && !swapping) ktx2?.workerPool.dispose() }, 4000)
+}
 
 export function initLoaders(gl: THREE.WebGLRenderer) {
   if (ktx2) return
   ktx2 = new KTX2Loader().setTranscoderPath('/basis/').detectSupport(gl)
   gltf.setKTX2Loader(ktx2)
+  // texture data is dropped once it is uploaded, so after a lost context only a fresh start brings everything back
+  gl.domElement.addEventListener('webglcontextrestored', () => location.reload())
 }
 
 const manifest: Promise<Record<string, { metres: number; albedo: string; roughness: number; emissive?: boolean; metresV?: number }>> =
   typeof fetch === 'undefined' || typeof document === 'undefined' ? Promise.resolve({}) : fetch('/textures/manifest.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({}))
 const texCache = new Map<string, Promise<TextureSet>>()
 
-export function loadTextureSet(name: TextureSetName, res = useGame.getState().textureRes): Promise<TextureSet> {
-  const key = `${res}/${name}`
+const NONE = new Uint8Array(0)
+/** three keeps the texels of a compressed texture for the life of the page although only the upload needs them. */
+const dropTexels = (t: THREE.Texture) => { for (const m of (t as THREE.CompressedTexture).mipmaps ?? []) m.data = NONE }
+/** The same for a texture painted once on a canvas. */
+export function dropCanvas(t: THREE.CanvasTexture): THREE.CanvasTexture {
+  t.onUpdate = () => { const c = t.image as HTMLCanvasElement; c.width = c.height = 1 }
+  return t
+}
+
+async function loadTexture(res: Res, file: string, srgb: boolean): Promise<THREE.CompressedTexture | null> {
+  try {
+    const t = await ktx2!.loadAsync(`/textures/${res}/${file}.ktx2`)
+    t.wrapS = t.wrapT = THREE.RepeatWrapping
+    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace
+    t.anisotropy = 16
+    t.minFilter = THREE.LinearMipmapLinearFilter
+    t.onUpdate = dropTexels
+    return t
+  } catch { return null }
+}
+
+/** Textures that follow the quality setting. Their contents are swapped in place, so no material needs to know. */
+const followers: { t: THREE.CompressedTexture; file: string; srgb: boolean; res: Res }[] = []
+let swapping = false
+async function follow() {
+  if (swapping) return
+  swapping = true
+  for (;;) {
+    const want = useGame.getState().textureRes, f = followers.find((x) => x.res !== want)
+    if (!f) break
+    f.res = want
+    const n = await loadTexture(want, f.file, f.srgb)
+    if (!n) continue
+    f.t.dispose()
+    f.t.source = n.source; f.t.mipmaps = n.mipmaps; f.t.format = n.format; f.t.needsUpdate = true
+  }
+  swapping = false
+  restWorkers()
+}
+useGame.subscribe((s, was) => { if (s.textureRes !== was.textureRes) void follow() })
+
+/** Without `fixed` the set follows the texture setting, also when it changes later. */
+export function loadTextureSet(name: TextureSetName, fixed?: Res): Promise<TextureSet> {
+  const key = `${fixed ?? 'auto'}/${name}`
   let p = texCache.get(key)
   if (!p) {
     p = tracked((async () => {
       const m = (await manifest)[name] ?? { metres: 4, albedo: '#8a8a88', roughness: 0.9, metresV: undefined, emissive: false }
       const one = async (kind: string, srgb: boolean) => {
-        try {
-          const t = await ktx2!.loadAsync(`/textures/${res}/${name}_${kind}.ktx2`)
-          t.wrapS = t.wrapT = THREE.RepeatWrapping
-          t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace
-          t.anisotropy = 16
-          t.minFilter = THREE.LinearMipmapLinearFilter
-          return t as THREE.Texture
-        } catch { return null }
+        const res = fixed ?? useGame.getState().textureRes, file = `${name}_${kind}`, t = await loadTexture(res, file, srgb)
+        if (t && !fixed) { followers.push({ t, file, srgb, res }); void follow() }
+        return t
       }
       const known = name in (await manifest)
       const [map, normalMap, ormMap, emissiveMap] = known
@@ -69,5 +116,7 @@ export function loadModel(url: string): Promise<GLTF> {
   if (!p) gltfCache.set(url, (p = tracked(gltf.loadAsync(url))))
   return p
 }
+/** For a caller that has turned the file into something else and will not ask for it again. */
+export const releaseModel = (url: string) => void gltfCache.delete(url)
 /** Call once inside the Canvas before anything loads. */
 export function useLoaders() { const gl = useThree((s) => s.gl); useMemo(() => initLoaders(gl), [gl]) }

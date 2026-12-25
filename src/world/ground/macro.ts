@@ -1,5 +1,6 @@
 /** Low-frequency maps painted once at load: what a road looks like after ten years of traffic, and where paths run through the park. */
 import * as THREE from 'three'
+import { dropCanvas } from '@/core/assets'
 import { mulberry32 } from '@/core/rng'
 import { CIRCUIT, CIRCUIT_LENGTH, LAKE, ROADS, RING_HW, roadAt } from '../layout'
 import { PATHS } from '../plan/streets'
@@ -18,7 +19,7 @@ export const RACING_LINE: Float32Array = (() => {
 })()
 
 const canvas = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: false })!; return { c, g } }
-const texture = (c: HTMLCanvasElement) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; t.flipY = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8; return t }
+const texture = (c: HTMLCanvasElement) => { const t = dropCanvas(new THREE.CanvasTexture(c)); t.colorSpace = THREE.NoColorSpace; t.flipY = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8; return t }
 
 /** R rubber and grime, G newer resurfaced stretches, B polished wheel paths. Covers x,z ∈ [-500, 500]. */
 export function roadMacro(): THREE.Texture {

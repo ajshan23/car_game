@@ -62,11 +62,12 @@ export class OneShots {
   /** a sound felt through the player's own car */
   inside(kind: string, m: object = {}, gain = 1) { this.own.port.postMessage({ t: kind, gain, ...m }) }
   interface(kind: string, m: object = {}, gain = 1) { this.ui.port.postMessage({ t: kind, gain, ...m }) }
-  clear() { this.world.port.postMessage({ t: 'clear' }); this.own.port.postMessage({ t: 'clear' }); this.lastHit.clear() }
+  clear() { this.world.port.postMessage({ t: 'clear' }); this.own.port.postMessage({ t: 'clear' }); this.lastHit.clear(); this.lastOf.clear() }
 
   /** true at most once per `gap` seconds for a given key */
   private once(key: string, gap: number) {
     if (clock.time - (this.lastOf.get(key) ?? -9) < gap && clock.time >= (this.lastOf.get(key) ?? 0)) return false
+    if (this.lastOf.size > 200) for (const [k, t] of this.lastOf) if (clock.time - t > 30) this.lastOf.delete(k)
     this.lastOf.set(key, clock.time)
     return true
   }

@@ -36,6 +36,8 @@ export function Game() {
   return (
     <Canvas
       shadows={quality !== 'low'} dpr={Math.min(dpr, window.devicePixelRatio)}
+      // every new size rebuilds the picture's buffers, so wait until the edge stops moving
+      resize={{ debounce: { resize: 160, scroll: 50 } }}
       camera={{ fov: 55, near: 0.1, far: 4000, position: [40, 60, 470] }}
       gl={{ ...GL_PROPS, toneMapping: THREE.NoToneMapping }}
       onCreated={({ camera }) => camera.lookAt(0, 0, 200)}

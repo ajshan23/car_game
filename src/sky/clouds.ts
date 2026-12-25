@@ -6,6 +6,7 @@
  * is far denser than a per-frame march could afford, never ghosts when the camera whips round, and moves smoothly.
  * Channels: R light scattered from the sun per unit irradiance, G share of ambient light, B mean distance, A transmittance.
  */
+import { budget } from '@/core/budget'
 import * as THREE from 'three'
 import { hdrTarget, IGN_GLSL, Pass } from './fullscreen'
 import { look } from './weather'
@@ -201,7 +202,7 @@ vec4 cloudTap(sampler2D m, vec3 d, vec2 shift) {
 vec4 clouds(vec3 d) { return mix(cloudTap(uCloudA, d, uCloudShift.xy), cloudTap(uCloudB, d, uCloudShift.zw), uCloudMix.x); }`
 
 const COLS = 12, ROWS = 4, TILES = COLS * ROWS
-const SHAPE = 128, DETAIL = 32
+const DETAIL = 32
 
 export class Clouds {
   /** for the dome shader */
@@ -221,6 +222,8 @@ export class Clouds {
   private readonly march
   private readonly shade
   private readonly pano: { rt: THREE.WebGLRenderTarget; drift: THREE.Vector2 }[]
+  /** texels a side of the noise the clouds are carved from */
+  private readonly size3 = budget().cloudNoise
   private slice = 0
   private tile = 0
   private cycle = 0
@@ -241,7 +244,7 @@ export class Clouds {
       rt.texture.wrapS = rt.texture.wrapT = rt.texture.wrapR = THREE.RepeatWrapping
       return rt
     }
-    this.shape = vol(SHAPE, THREE.RGBAFormat); this.detail = vol(DETAIL, THREE.RGBAFormat)
+    this.shape = vol(this.size3, THREE.RGBAFormat); this.detail = vol(DETAIL, THREE.RGBAFormat)
     // Each user gets its own field parameters: a panorama keeps the ones it started with until its last tile.
     const field = () => ({
       uShape: { value: this.shape.texture }, uDetail: { value: this.detail.texture }, uLight: { value: new THREE.Vector3(0, 1, 0) },
@@ -265,7 +268,7 @@ export class Clouds {
   refresh() { this.tile = 0; this.burst = 2 }
 
   update(gl: THREE.WebGLRenderer, dt: number, light: THREE.Vector3) {
-    if (this.slice < SHAPE) { this.buildNoise(gl); return }
+    if (this.slice < this.size3) { this.buildNoise(gl); return }
     // a jump cut in the weather cannot wait for the next panorama
     if (this.tile > 0 && Math.abs(look.cover - this.lastCover) + Math.abs(look.cloudDensity - this.lastDensity) * 0.3 > 0.12) this.refresh()
     // high winds follow the surface wind's heading, without its gusts
@@ -274,7 +277,7 @@ export class Clouds {
     this.cirrus.x -= 21 * dt; this.cirrus.y -= 9 * dt
 
     if (this.tile === 0) this.begin(light)
-    const n = this.burst > 0 ? TILES / 4 : 1
+    const n = this.burst > 0 ? budget().cloudTiles : 1
     this.drawTiles(gl, n)
     if (this.tile >= TILES) this.finish()
 
@@ -292,8 +295,8 @@ export class Clouds {
   }
 
   private buildNoise(gl: THREE.WebGLRenderer) {
-    for (let k = 0; k < 8 && this.slice < SHAPE; k++, this.slice++) {
-      this.noise.u.uDetail.value = false; this.noise.u.uZ.value = (this.slice + 0.5) / SHAPE
+    for (let k = 0; k < budget().cloudSlices && this.slice < this.size3; k++, this.slice++) {
+      this.noise.u.uDetail.value = false; this.noise.u.uZ.value = (this.slice + 0.5) / this.size3
       this.noise.render(gl, this.shape, this.slice)
       if (this.slice < DETAIL) {
         this.noise.u.uDetail.value = true; this.noise.u.uZ.value = (this.slice + 0.5) / DETAIL

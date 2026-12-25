@@ -7,7 +7,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { problem } from '@/ui/problem'
 import { budget } from './budget'
-import { giveUp } from './device'
+import { device, giveUp } from './device'
 import { useGame } from './store'
 
 /**
@@ -46,14 +46,17 @@ export function initLoaders(gl: THREE.WebGLRenderer) {
   ktx2 = new KTX2Loader().setTranscoderPath(asset('basis/')).setWorkerLimit(budget().transcoders).detectSupport(gl)
   gltf.setKTX2Loader(ktx2)
   // texture data is dropped once it is uploaded, so after a lost context only a fresh start brings everything back
-  gl.domElement.addEventListener('webglcontextrestored', () => location.reload())
+  // only what was lost in the background comes back by itself: restarting after a failure would run into the same one for ever
+  let away = false
+  gl.domElement.addEventListener('webglcontextrestored', () => { if (away) location.reload() })
   renderer = gl
   let back = -1e9
   document.addEventListener('visibilitychange', () => { if (!document.hidden) back = performance.now() })
   gl.domElement.addEventListener('webglcontextlost', () => {
     // phones take the graphics away from a page in the background; that says nothing about memory, and 'restored' reloads
-    if (document.hidden || performance.now() - back < 3000) return
-    giveUp(useGame.getState().quality); problem('context')
+    away = document.hidden || performance.now() - back < 3000
+    if (away) return
+    giveUp(useGame.getState().quality); problem(device.bare ? 'small' : 'context')
   })
 }
 

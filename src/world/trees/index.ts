@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { budget } from '@/core/budget'
+import { chores } from '@/core/chores'
 import { mulberry32, smoothstep } from '@/core/rng'
 import { SEA_Z, roadSDF, surfaceHeight } from '../layout'
 import { TREES, fbm2, type TreeKind } from '../plan/trees'
@@ -79,22 +80,22 @@ void main(){ ${leaf ? 'vec4 t = texture2D(map, vUv_); if (t.a < .4) discard; vec
 gl_FragColor = vec4(${normal ? 'normalize(vN) * .5 + .5' : 'c'}, 1.); }`,
   })
   const mats = [[flat(false, false), flat(false, true)], [flat(true, false), flat(true, true)]]
-  const old = gl.getRenderTarget(), oldClear = gl.getClearColor(new THREE.Color()), oldA = gl.getClearAlpha(), auto = gl.autoClear
-  gl.autoClear = false
+  const steps: (() => void)[] = [], step = (fn: () => void) => steps.push(() => {
+    const old = gl.getRenderTarget(), oldClear = gl.getClearColor(new THREE.Color()), oldA = gl.getClearAlpha(), auto = gl.autoClear
+    gl.autoClear = false; fn(); gl.setRenderTarget(old); gl.setClearColor(oldClear, oldA); gl.autoClear = auto
+  })
   ;[albedo, normals].forEach((rt, n) => {
     // one set of mip levels at the end instead of one after each of the 64 pictures
     rt.texture.generateMipmaps = false
-    gl.setRenderTarget(rt); if (n) gl.setClearColor(new THREE.Color(0.5, 0.5, 1), 0); else gl.setClearColor(new THREE.Color(0.2, 0.26, 0.13), 0)
-    gl.clear()
-    models.forEach((m, row) => {
+    models.forEach((m, row) => step(() => {
+      if (!row) { rt.viewport.set(0, 0, W, H); gl.setRenderTarget(rt); if (n) gl.setClearColor(new THREE.Color(0.5, 0.5, 1), 0); else gl.setClearColor(new THREE.Color(0.2, 0.26, 0.13), 0); gl.clear() }
       const h = TREE_H[m.kind] * 1.06, half = h / 2; cam.left = -half; cam.right = half; cam.top = half; cam.bottom = -half; cam.near = 0; cam.far = 60; cam.updateProjectionMatrix()
       scene.clear(); scene.add(new THREE.Mesh(m.bark, mats[n][0]), new THREE.Mesh(m.leaf, mats[n][1]))
       for (let v = 0; v < VIEWS; v++) { const a = (v / VIEWS) * Math.PI * 2; cam.position.set(Math.sin(a) * 30, half - 0.1, Math.cos(a) * 30); cam.lookAt(0, half - 0.1, 0); rt.viewport.set(v * C, row * C, C, C); gl.setRenderTarget(rt); gl.render(scene, cam) }
-    })
-    rt.texture.generateMipmaps = true; scene.clear(); gl.setRenderTarget(rt); gl.render(scene, cam)
+    }))
+    step(() => { rt.texture.generateMipmaps = true; scene.clear(); gl.setRenderTarget(rt); gl.render(scene, cam) })
   })
-  gl.setRenderTarget(old); gl.setClearColor(oldClear, oldA); gl.autoClear = auto
-  for (const p of mats) for (const m of p) m.dispose()
+  void chores(steps).then(() => { for (const p of mats) for (const m of p) m.dispose() })
   return { albedo, normals, dispose() { albedo.dispose(); normals.dispose() } }
 }
 /** Upright card turned to the camera, showing the photograph nearest to the viewing side. aState = atlas row. */

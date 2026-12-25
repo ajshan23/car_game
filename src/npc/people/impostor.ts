@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three'
 import { budget } from '@/core/budget'
+import { chores } from '@/core/chores'
 import { sharedUniforms } from '@/core/shared'
 import type { PersonVariant } from './assets'
 import { COLOR_GLSL, ambientGLSL } from './palette'
@@ -50,13 +51,15 @@ void main() { oW = vW; oN = vec4(normalize(vN) * 0.5 + 0.5, 1.0); }`,
   const cam = new THREE.OrthographicCamera(-CELL_W / 2, CELL_W / 2, BOTTOM + CELL_H, BOTTOM, -4, 4)
   const scene = new THREE.Scene(), mesh = new THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>(variants[0].near, mat)
   mesh.frustumCulled = false; scene.add(mesh)
-  const keep = { rt: gl.getRenderTarget(), auto: gl.autoClear, color: gl.getClearColor(new THREE.Color()), alpha: gl.getClearAlpha(), shadow: gl.shadowMap.autoUpdate }
-  gl.shadowMap.autoUpdate = false
-  gl.setClearColor(0x000000, 0); gl.autoClear = false
-  rt.viewport.set(0, 0, rt.width, rt.height); rt.scissorTest = false
-  gl.setRenderTarget(rt); gl.clear(true, true, false)
+  const steps: (() => void)[] = [], step = (fn: () => void) => steps.push(() => {
+    const keep = { rt: gl.getRenderTarget(), auto: gl.autoClear, color: gl.getClearColor(new THREE.Color()), alpha: gl.getClearAlpha(), shadow: gl.shadowMap.autoUpdate }
+    gl.shadowMap.autoUpdate = false; gl.setClearColor(0x000000, 0); gl.autoClear = false
+    fn()
+    gl.setRenderTarget(keep.rt); gl.autoClear = keep.auto; gl.setClearColor(keep.color, keep.alpha); gl.shadowMap.autoUpdate = keep.shadow
+  })
+  step(() => { rt.viewport.set(0, 0, rt.width, rt.height); rt.scissorTest = false; gl.setRenderTarget(rt); gl.clear(true, true, false) })
   const q = new THREE.Quaternion(), e = new THREE.Euler()
-  variants.forEach((v, vi) => FRAMES.forEach((f, fi) => {
+  variants.forEach((v, vi) => FRAMES.forEach((f, fi) => step(() => {
     for (let y = 0; y < YAWS; y++) {
       const a = (-y / YAWS) * Math.PI * 2, foot = f.sit > 1 ? 0.3 : 0, pz = foot - v.thigh * Math.sin(f.sit), o = y * PED_TEXELS * 4
       data.set([Math.sin(a) * pz, v.thigh * Math.cos(f.sit) + v.shin, Math.cos(a) * pz, 1], o)
@@ -75,17 +78,19 @@ void main() { oW = vW; oN = vec4(normalize(vN) * 0.5 + 0.5, 1.0); }`,
       rt.viewport.set((cell % COLS) * CW, Math.floor(cell / COLS) * CH, CW, CH)
       gl.setRenderTarget(rt); gl.render(scene, cam)
     }
-  }))
+  })))
   const copy = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms: { uW: { value: rt.textures[0] }, uN: { value: rt.textures[1] } },
     vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: `uniform sampler2D uW, uN; layout(location = 0) out vec4 oW; layout(location = 1) out vec4 oN;
 void main() { ivec2 p = ivec2(gl_FragCoord.xy); oW = texelFetch(uW, p, 0); oN = texelFetch(uN, p, 0); }`,
   }), quad = new THREE.PlaneGeometry(2, 2)
-  mesh.geometry = quad; mesh.material = copy
-  gl.setRenderTarget(out); gl.render(scene, cam)
-  gl.setRenderTarget(keep.rt); gl.autoClear = keep.auto; gl.setClearColor(keep.color, keep.alpha); gl.shadowMap.autoUpdate = keep.shadow
-  mat.dispose(); tex.dispose(); copy.dispose(); quad.dispose(); rt.dispose()
+  step(() => {
+    mesh.geometry = quad; mesh.material = copy
+    gl.setRenderTarget(out); gl.render(scene, cam)
+    mat.dispose(); tex.dispose(); copy.dispose(); quad.dispose(); rt.dispose()
+  })
+  void chores(steps)
   return { weights: out.textures[0], normals: out.textures[1], dispose: () => out.dispose() }
 }
 

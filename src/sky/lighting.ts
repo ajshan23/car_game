@@ -1,6 +1,7 @@
 /** Turns the state of the sky into light: the sun with its shadow cascades, reflections and ambient, fog colour, street lamps. */
 import * as THREE from 'three'
 import { PMREMGenerator } from 'three'
+import { budget } from '@/core/budget'
 import { clamp, lerp, smoothstep } from '@/core/rng'
 import { runtime } from '@/core/runtime'
 import type { Quality } from '@/core/types'
@@ -262,7 +263,10 @@ export class SkyEnvironment {
     if (this.step === this.steps.length) this.step = -1
   }
   /** Everything at once, for a jump in time or weather. */
-  flush() { for (let i = 0; i < this.steps.length; i++) this.run(i); this.step = -1; this.moved() }
+  flush() {
+    this.moved()
+    if (budget().chores > 1) { for (let i = 0; i < this.steps.length; i++) this.run(i); this.step = -1 } else this.step = 0
+  }
   private run(i: number) {
     const [lod, f0, f1] = this.steps[i], p = this.parts, gl = this.gl
     if (lod < 0) { this.cube.update(gl, this.scene); return }

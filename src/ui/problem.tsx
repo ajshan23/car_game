@@ -3,10 +3,11 @@ import { Component, useSyncExternalStore, type ReactNode } from 'react'
 import { giveUp } from '@/core/device'
 import { useGame } from '@/core/store'
 
-export type Trouble = 'webgl' | 'context' | 'physics' | 'crash'
+export type Trouble = 'webgl' | 'context' | 'small' | 'physics' | 'crash'
 const TEXT: Record<Trouble, [title: string, what: string]> = {
   webgl: ['This browser cannot draw the game', 'It needs WebGL 2. Update the browser, or turn on hardware acceleration in its settings.'],
   context: ['The graphics ran out of room', 'Close other tabs and apps, then start again. The picture will be simpler this time.'],
+  small: ['This device is too small for the game', 'Even the simplest picture did not fit. Closing every other app may help; otherwise try a newer phone or a computer.'],
   physics: ['The game could not start', 'Part of it did not load. Check the connection and try again.'],
   crash: ['Something broke', 'Start again. If it keeps happening, use the simplest picture.'],
 }

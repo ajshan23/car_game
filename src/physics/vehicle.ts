@@ -112,6 +112,8 @@ export class FullVehicle implements SimVehicle {
   private readonly direct = new Float64Array(4)
   private tcOn = false
   private escLimit = Infinity
+  /** 0..1 rear tread smeared by sliding: it takes about a second of clean rolling to bite again, which is what carries a slide on after the handbrake */
+  private readonly smear = new Float64Array(4)
   private readonly tt = new Float64Array(4)
   private readonly vx = new Float64Array(4)
   private readonly heat = new Float64Array(4)
@@ -170,7 +172,7 @@ export class FullVehicle implements SimVehicle {
       this.omega[i] = speed / (this.radius[i] - SQUASH / 3); this.tyres[i].reset()
       this.state.wheels[i].tyreTemp = Math.max(this.state.wheels[i].tyreTemp, 70)
     }
-    this.steer = 0; this.pressure = 0; this.tc.reset(); this.esc.reset(); this.tcFront[0].reset(); this.tcFront[1].reset()
+    this.steer = 0; this.pressure = 0; this.tc.reset(); this.esc.reset(); this.smear.fill(0); this.tcFront[0].reset(); this.tcFront[1].reset()
     this.engine.sync(speed / this.radius[2])
     this.lx = V.x; this.ly = V.y; this.lz = V.z
     this.state.longG = this.state.latG = this.state.vertG = 0
@@ -200,6 +202,8 @@ export class FullVehicle implements SimVehicle {
     this.steer += clamp(wantSteer - this.steer, -2.6 * dt, 2.6 * dt)
     const tan = Math.tan(this.steer), wb = spec.dims.wheelbase
 
+    // far round, the tyre is dragged over fresh rubber instead of rolling on its smeared patch
+    const angle = Math.abs(Math.atan2(side, Math.max(3, aSpeed))), turned = smoothstep(0.42, 0.7, angle)
     /* where is the ground under each wheel */
     let slipScale = 0, onRoad = 0
     for (let i = 0; i < 4; i++) {
@@ -253,6 +257,11 @@ export class FullVehicle implements SimVehicle {
       const load = Math.max(this.load[i], 1)
       let mu = this.mu0[i] * grip.mu * (1 + (grip.wet - 1) * env.wetness) * tempGrip(w.tyreTemp) * (1 - 0.86 * float)
       mu *= clamp(1 - spec.tyre.loadSensitivity * (load / this.load0[i] - 1), 0.62, 1.1)
+      if (i > 1) {
+        const slid = smoothstep(1.3, 2.8, this.tyres[i].rho), k = this.smear[i]
+        this.smear[i] = k + (slid - k) * Math.min(1, dt * (slid > k ? 9 : 0.9))
+        mu *= 1 - 0.2 * this.smear[i] * (s.assists.stability ? this.esc.drift : 1) * (1 - turned)
+      }
       if (blown) mu *= 0.42
       if (off) mu = 0.4
       this.mux[i] = mu
@@ -268,10 +277,10 @@ export class FullVehicle implements SimVehicle {
     const wheelOmega = (this.omega[2] + this.omega[3]) / 2
     const rearGrip = this.budget(2) + this.budget(3), rim = Math.max(this.omega[2] * reff2, this.omega[3] * reff3)
     const slipping = Math.abs(rim - speed) > Math.max(1.5, aSpeed * 0.18)
-    this.esc.update(dt, s.assists.stability && !this.held && onRoad > 2 && d.steering > 0.2, speed, side, yawRate, this.steer, wb, (this.mux[0] + this.mux[1] + this.mux[2] + this.mux[3]) / 4)
+    this.esc.update(dt, s.assists.stability && !this.held && onRoad > 2 && d.steering > 0.2, speed, side, yawRate, this.steer, wb, (this.mux[0] + this.mux[1] + this.mux[2] + this.mux[3]) / 4, clamp(c.handbrake, 0, 1), clamp(c.throttle, 0, 1))
     const thr = clamp(c.throttle, 0, 1), eng = this.engine, gearing = Math.abs(eng.G) * 0.93
     this.tcOn = s.assists.tc && eng.G !== 0
-    if (this.tcOn) this.tc.begin(dt, eng.available(1) * gearing * thr, speed, eng.G > 0 ? rim : -Math.min(this.omega[2] * reff2, this.omega[3] * reff3), rearGrip, slipScale)
+    if (this.tcOn) this.tc.begin(dt, eng.available(1) * gearing * thr, speed, eng.G > 0 ? rim : -Math.min(this.omega[2] * reff2, this.omega[3] * reff3), rearGrip, slipScale, this.esc.drift)
     else this.tc.reset()
     this.escLimit = this.esc.throttle < 1 ? eng.available(1) * thr * this.esc.throttle : Infinity
     eng.control(dt, wheelOmega, speed / this.radius[2], speed, clamp(c.brake, 0, 1), slipping)
@@ -284,7 +293,9 @@ export class FullVehicle implements SimVehicle {
     this.hold = this.held || (still && s.assists.autoClutch && thr < 0.02 && s.gear !== 0)
     // hydraulics take a few hundredths of a second to build pressure
     this.pressure += (clamp(c.brake, 0, 1) - this.pressure) * Math.min(1, dt / 0.045)
-    const pedal = this.pressure < 0.004 ? 0 : this.pressure, hand = clamp(c.handbrake, 0, 1)
+    const pedal = this.pressure < 0.004 ? 0 : this.pressure
+    // with stability control on, the handbrake lets go by itself once the tail is well out: it starts a slide, it does not finish it with a spin
+    const hand = clamp(c.handbrake, 0, 1) * (s.assists.stability && aSpeed > 5 ? 1 - smoothstep(0.3, 0.5, angle) : 1)
     for (let i = 0; i < 4; i++) {
       const w = s.wheels[i], fade = 1 - 0.45 * smoothstep(620, 950, w.brakeTemp)
       let t = pedal * (i < 2 ? spec.brakes.frontNm : spec.brakes.rearNm) * fade

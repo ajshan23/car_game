@@ -1,10 +1,13 @@
 import { clamp, lerp, smoothstep } from '@/core/rng'
 import type { VehicleState } from '@/core/types'
 
-/** Front slip angle a full key press asks for at speed: just past the peak of the tyre, so nothing is left on the table. */
-const FULL_SLIP = 0.155
-/** Opposite lock fed in with yaw rate, which is what stops a slide from growing into a spin. */
-const YAW_DAMPING = 0.7
+/**
+ * Front slip angle a full key press asks for at speed: short of the tyre's peak, where nearly all the grip is there but the car
+ * still answers. In a slide the driver may ask for more, to keep the nose pointing in.
+ */
+const FULL_SLIP = 0.112, SLIDE_SLIP = 0.16
+/** Opposite lock fed in with yaw rate, which is what stops a slide from growing into a spin; more of it the further round the car is. */
+const YAW_DAMPING = 0.7, SLIDE_DAMPING = 1.5
 
 /**
  * Turns "left / right" into a steering angle a person with a wheel would choose.
@@ -25,10 +28,12 @@ export class SteeringFilter {
     let trail = 0
     if (v.speed > 1.5 && !v.airborne) {
       const q = v.quaternion, side = 2 * ((0.5 - q.y * q.y - q.z * q.z) * v.velocity.x + (q.x * q.y + q.z * q.w) * v.velocity.y + (q.x * q.z - q.y * q.w) * v.velocity.z)
-      trail = Math.atan2(side - v.angularVelocity.y * v.spec.dims.wheelbase * 0.5 * YAW_DAMPING, v.speed) * fast * (analog ? 0.85 : 1)
+      const round = smoothstep(0.2, 0.55, Math.abs(side) / v.speed) * (side * v.angularVelocity.y < 0 ? 1 : 0)
+      trail = Math.atan2(side - v.angularVelocity.y * v.spec.dims.wheelbase * 0.5 * lerp(YAW_DAMPING, SLIDE_DAMPING, round), v.speed) * fast * (analog ? 0.85 : 1)
     }
     // the tighter the bend, the more of the angle goes into simply following it
-    const reach = lerp(lock, Math.min(lock, FULL_SLIP + 24 / (speed * speed + 1)), fast)
+    const slide = smoothstep(0.13, 0.26, Math.abs(trail)), quick = smoothstep(16, 55, speed)
+    const reach = lerp(lock, Math.min(lock, lerp(FULL_SLIP, SLIDE_SLIP, slide) + 24 / (speed * speed + 1)), fast)
     let want = clamp(input, -1, 1) * reach
     // nobody keeps winding on lock with the car already well sideways
     if (want * trail < 0) want *= 1 - 0.8 * smoothstep(0.3, 0.62, Math.abs(trail))
@@ -36,7 +41,9 @@ export class SteeringFilter {
     else {
       // unwinding, or steering across the centre, is quicker than winding on
       const back = Math.abs(want) < Math.abs(this.asked) || want * this.asked < 0
-      const rate = (back ? lerp(3.4, 1.5, fast) : lerp(1.9, 0.62, fast)) * dt
+      // at speed both are slow enough for the body to follow, or it would still be turning when the wheels are straight;
+      // a slide needs quick hands
+      const rate = lerp(back ? lerp(3.4, lerp(0.95, 0.42, quick), fast) : lerp(1.9, lerp(0.6, 0.3, quick), fast), back ? 1.7 : 0.8, slide * fast) * dt
       this.asked += clamp(want - this.asked, -rate, rate)
     }
     return clamp((trail + this.asked) / lock, -1, 1)

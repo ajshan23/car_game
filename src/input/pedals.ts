@@ -35,6 +35,9 @@ export const slewPedal = (now: number, down: boolean, dt: number, press: number,
  */
 export function footLimit(v: VehicleState): number {
   if (Math.abs(v.speed) < 4 && Math.abs(v.angularVelocity.y) < 0.4) return 1
-  const slip = Math.max(v.wheels[2].slip, v.wheels[3].slip)
-  return 1 - 0.8 * smoothstep(1.3, 2.6, slip)
+  const slip = Math.max(v.wheels[2].slip, v.wheels[3].slip), q = v.quaternion
+  // already sideways on purpose: spinning wheels are what keeps it there
+  const side = 2 * ((0.5 - q.y * q.y - q.z * q.z) * v.velocity.x + (q.x * q.y + q.z * q.w) * v.velocity.y + (q.x * q.z - q.y * q.w) * v.velocity.z)
+  const slide = smoothstep(0.12, 0.3, Math.abs(side) / Math.max(6, Math.abs(v.speed)))
+  return 1 - 0.8 * smoothstep(1.3 + 0.9 * slide, 2.6 + 1.2 * slide, slip)
 }

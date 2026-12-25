@@ -85,7 +85,7 @@ export class Powertrain {
     // left in gear with the pedal up, a three-pedal car would stall on the spot: park it in neutral
     if (gear === undefined && this.s.transmission === 'manual' && !this.s.assists.autoClutch && wheelOmega < 5) g = 0
     this.gear = this.target = this.shiftFrom = g
-    this.shiftLen = this.shiftT = 0; this.swapped = true
+    this.shiftLen = this.shiftT = 0; this.swapped = true; this.wish = null; this.own = 0
     this.on = true; this.crank = 0; this.limiter = false
     this.G = this.ratio(g)
     this.we = Math.max(e.idle / RPM, wheelOmega * this.G)
@@ -103,6 +103,11 @@ export class Powertrain {
   drown() { if (this.on) { this.stall(); this.shutdown = true } }
 
   private grind() { if (this.grindT <= 0) { this.grindT = 0.28; events.emit('grind', { vehicleId: this.s.id }) } }
+  /** gear the paddles have asked for but the box has not reached yet, and how much longer it is worth waiting for, s */
+  private wish: number | null = null
+  private patience = 0
+  /** an automatic leaves the driver's own choice alone for this long, s */
+  private own = 0
   private reject(to: number) { events.emit('shift', { vehicleId: this.s.id, from: this.gear, to, missed: true }) }
 
   /** Highest gear that still works: damage takes them from the top down, never the first two. */
@@ -120,7 +125,7 @@ export class Powertrain {
     if (to > 0 && speed < -2.5) { this.reject(to); return false }
     const inputRpm = Math.abs(wheelOmega * this.ratio(to)) * RPM
     const driverClutch = s.transmission === 'manual' && !s.assists.autoClutch
-    if (s.transmission !== 'manual' && to > 0 && to < this.gear && inputRpm > e.limiter * 1.01) { this.reject(to); return false }
+    if (this.tooFast(to, wheelOmega)) { this.reject(to); return false }
     if (driverClutch && to !== 0 && pedal < 0.55 && Math.abs(speed) + this.we > 5) {
       // Without the clutch the dogs only mesh if the revs already match and the driveline is unloaded.
       const slip = Math.abs(this.we * RPM - inputRpm)
@@ -135,6 +140,29 @@ export class Powertrain {
     if (to > this.gear && this.gear > 0 && s.controls.throttle > 0.9 && this.we * RPM > e.redline * 0.85) { this.bang = 0.03 }
     events.emit('shift', { vehicleId: s.id, from: this.gear, to, missed: false })
     return true
+  }
+
+  /** A lower gear that would throw the engine past its limiter. Only a lever and a clutch let a driver do that. */
+  private tooFast(to: number, wheelOmega: number) { return this.s.transmission !== 'manual' && to > 0 && to < this.gear && Math.abs(wheelOmega * this.ratio(to)) * RPM > this.spec.engine.limiter * 1.01 }
+
+  /**
+   * Paddle presses add up: three quick pulls while braking mean three gears, and one that comes a moment too early is carried
+   * out as soon as the car is slow enough for it. After a second and a half without a chance it is refused.
+   */
+  private paddles(dt: number, press: number, manual: boolean, wheelOmega: number, pedal: number, speed: number) {
+    if (press !== 0) {
+      const from = this.wish ?? this.targetGear
+      let to = from + press
+      // paddles skip neutral: R ↔ 1
+      if (!manual && to === 0) to = from > 0 ? -1 : 1
+      this.wish = to; this.patience = 1.5; this.own = 5
+    }
+    if (this.wish === null || this.shiftLen > 0) return
+    if (this.wish === this.gear) { this.wish = null; return }
+    const next = this.gear > 0 && this.wish > 0 ? this.gear + Math.sign(this.wish - this.gear) : this.wish
+    if (this.tooFast(next, wheelOmega) && (this.patience -= dt) > 0) return
+    if (!this.request(next, wheelOmega, pedal, speed)) this.wish = null
+    else this.patience = 1.5
   }
 
   /** Gear the automatic wants. */
@@ -172,16 +200,13 @@ export class Powertrain {
     this.limitT = this.limiter ? this.limitT + dt : 0
 
     // gears
-    if (c.shift !== 0) {
-      const from = this.targetGear
-      let to = from + c.shift
-      // paddles skip neutral: R ↔ 1
-      if (!manual && to === 0) to = from > 0 ? -1 : 1
-      this.request(to, roadOmega, pedal, speed); c.shift = 0
-    }
-    if (c.gearRequest !== null) { this.request(c.gearRequest, roadOmega, pedal, speed); c.gearRequest = null }
+    this.own -= dt
+    this.paddles(dt, c.shift, manual, roadOmega, pedal, speed); c.shift = 0
+    if (c.gearRequest !== null) { this.wish = null; this.request(c.gearRequest, roadOmega, pedal, speed); c.gearRequest = null }
     if (s.transmission === 'auto' && this.shiftLen === 0 && this.dwell <= 0 && !this.held) {
-      const g = this.autoGear(throttle, brake, Math.max(0, slipping ? roadOmega : wheelOmega), slipping)
+      let g = this.autoGear(throttle, brake, Math.max(0, slipping ? roadOmega : wheelOmega), slipping)
+      // the driver picked this gear: step in only at the limiter or before the engine labours
+      if (this.own > 0 && this.gear > 0 && !(this.limitT > 0.12 && g > this.gear) && this.we * RPM > e.idle * 1.35) g = this.gear
       if (g !== this.gear) { this.dwell = g > this.gear ? 0.32 : 0.18; this.request(g, roadOmega, 1, speed) }
     }
     if (this.shiftLen > 0) {

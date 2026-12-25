@@ -293,6 +293,53 @@ describe('driving with keys', () => {
     hold(1, 0, 3)
     expect(s.gear).toBeGreaterThan(0); expect(s.speed).toBeGreaterThan(5)
   })
+  test('quick pulls on the down paddle all count, also when one comes a moment too early', () => {
+    const s = flat.spawnVehicle({ id: 'a', carId: 'meridian', kind: 'player', x: 0, z: 0, yaw: 0, transmission: 'sequential', speed: 150 / KMH })
+    run(flat, 0.1)
+    const from = s.gear
+    flat.setControls('a', { brake: 0.8 })
+    for (let i = 0; i < 3; i++) { flat.setControls('a', { shift: -1 }); run(flat, 0.12) }
+    run(flat, 1.5)
+    expect(s.gear).toBe(from - 3)
+    // one that can never be right is refused, and says so
+    flat.despawnVehicle('a')
+    const t = flat.spawnVehicle({ id: 'a', carId: 'meridian', kind: 'player', x: 0, z: 0, yaw: 0, transmission: 'sequential', speed: 260 / KMH }), shift = record('shift')
+    flat.setControls('a', { throttle: 1 }); for (let i = 0; i < 4; i++) flat.setControls('a', { shift: -1 }), run(flat, 0.02)
+    run(flat, 3); shift.off()
+    expect(shift.got.some((e) => e.missed)).toBe(true); expect(t.rpm).toBeLessThan(t.spec.engine.limiter * 1.05)
+  })
+  test('an automatic keeps the gear the driver picked', () => {
+    const s = flat.spawnVehicle({ id: 'a', carId: 'meridian', kind: 'player', x: 0, z: 0, yaw: 0, transmission: 'auto', speed: 120 / KMH })
+    flat.setControls('a', { throttle: 0.3 }); run(flat, 2)
+    const from = s.gear
+    flat.setControls('a', { shift: -1 }); run(flat, 2)
+    expect(s.gear).toBe(from - 1)
+    run(flat, 8)
+    expect(s.gear).toBeGreaterThanOrEqual(from)
+  })
+  test.each(SUPERCAR_IDS)('%s: with every aid on, a handbrake slide lasts while it is wanted and ends when it is not', (id) => {
+    for (const speed of [16, 24]) {
+      const s = flat.spawnVehicle({ id: 'a', carId: id, kind: 'player', x: 0, z: 0, yaw: 0, transmission: 'sequential', speed }), wheel = new SteeringFilter()
+      const slide = () => { const q = s.quaternion; return (-Math.atan2((1 - 2 * (q.y * q.y + q.z * q.z)) * s.velocity.x + 2 * (q.x * q.z - q.y * q.w) * s.velocity.z, Math.max(1, s.speed)) * 180) / Math.PI }
+      let go = 0, held = 0, widest = 0, back = 0
+      run(flat, 6, (t) => {
+        go = slewPedal(go, true, FIXED_DT, 5.5, 9, footLimit(s))
+        flat.setControls('a', { throttle: go, steer: wheel.update(s, t > 0.3 && t < 4 ? 1 : 0, false, FIXED_DT), handbrake: t > 0.6 && t < 1.1 ? 1 : 0 })
+        const a = slide(); widest = Math.max(widest, a); if (t < 4 && a > 12) held += FIXED_DT; if (t > 4) back = Math.min(back, a)
+      })
+      expect(held).toBeGreaterThan(2.6); expect(widest).toBeLessThan(45); expect(back).toBeGreaterThan(-8); expect(Math.abs(slide())).toBeLessThan(3)
+      flat.despawnVehicle('a')
+    }
+  })
+  test.each(SUPERCAR_IDS)('%s: straightens after a bend without swinging the other way', (id) => {
+    for (const kmh of [100, 160, 230]) {
+      const s = flat.spawnVehicle({ id: 'a', carId: id, kind: 'player', x: 0, z: 0, yaw: 0, transmission: 'sequential', speed: kmh / KMH }), wheel = new SteeringFilter()
+      let into = 0, back = 0
+      run(flat, 3.5, (t) => { flat.setControls('a', { throttle: 1, steer: wheel.update(s, t < 2 ? 1 : 0, false, FIXED_DT) }); if (t < 2) into = Math.max(into, s.angularVelocity.y); else back = Math.min(back, s.angularVelocity.y) })
+      expect(into).toBeGreaterThan(0.28); expect(-back).toBeLessThan(into * 0.8); expect(Math.abs(s.angularVelocity.y)).toBeLessThan(0.03)
+      flat.despawnVehicle('a')
+    }
+  })
   test.each(SUPERCAR_IDS)('%s: slides can be held on the keyboard and never end in a spin', (id) => {
     let total = 0, widest = 0, entries = 0
     for (const stab of [0.25, 0.35, 0.5]) for (const speed of [16, 20, 26]) {

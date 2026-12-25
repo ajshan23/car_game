@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { budget } from '@/core/budget'
 import { BLOCKS } from '../layout'
 import { BUILDINGS, type Building } from '../plan/buildings'
 import { Mesher } from '../kit/mesher'
@@ -40,7 +41,7 @@ export function createCity() {
   }
   const near: { mesh: THREE.Mesh; to: number; shadow: boolean }[] = []
   for (const kit of cells.values()) for (const [m, mesher] of kit) {
-    if (mesher.empty) continue
+    if (mesher.empty || (m === 'trim' && !budget().trim)) continue
     const mesh = new THREE.Mesh(mesher.build(), cityMaterial(m)); mesh.name = `city-${m}`; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false
     group.add(mesh)
     if (PER_BLOCK.has(m)) near.push({ mesh, to: DETAIL[m] ?? Infinity, shadow: m !== 'trim' })

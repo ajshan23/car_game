@@ -153,7 +153,7 @@ Fan readFan(float id) {
   }
   f.excite = max(f.excite, f.cheer) * (1.0 - 0.9 * f.gasp);
   f.rain = (f.flags & DRY) != 0 ? 0.0 : smoothstep(0.08 + 0.25 * s3, 0.2 + 0.3 * s3, uRain);
-  float bump = f.at.z > 395.0 ? uMood.w * exp(-pow((f.at.x + 1.5 * s2 - uMood.z) / 4.5, 2.0)) : 0.0;
+  float front = (f.at.x + 1.5 * s2 - uMood.z) / 4.5, bump = f.at.z > 395.0 ? uMood.w * exp(-front * front) : 0.0;
   float th = 0.25 + 0.4 * s2;
   f.stand = (f.flags & SEATED) == 0 ? 1.0 : clamp(max(max(smoothstep(th, th + 0.22, f.excite), step(s3, uMood.y)), max(bump, smoothstep(0.2, 0.6, f.gasp) * step(s1, 0.75))), 0.0, 1.0);
   f.cheer = max(smoothstep(0.35 + 0.25 * s1, 0.7 + 0.25 * s1, f.excite), bump);

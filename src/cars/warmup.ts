@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { useGame } from '@/core/store'
 import type { CarAsset } from './carAsset'
 import { CarVisual } from './CarVisual'
 import { createCarMaterials } from './materials'
@@ -14,7 +15,8 @@ export class ShaderWarmup {
   private readonly loose: ReturnType<typeof createCarMaterials>
   private frames = 60
   constructor(scene: THREE.Scene, asset: CarAsset) {
-    this.cars = [{ rain: true, live: true }, { rain: true }, {}].map((o) => {
+    const q = useGame.getState().quality
+    this.cars = [...(q === 'high' || q === 'ultra' ? [{ rain: true, live: true }] : []), { rain: true }, {}].map((o) => {
       const v = new CarVisual(asset, 'warm-up', '#444444', o); v.setLod('lod1'); v.opaque.frustumCulled = v.glass.frustumCulled = false
       this.root.add(v.group); return v
     })

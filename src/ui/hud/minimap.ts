@@ -1,4 +1,5 @@
 import { Vector3 } from 'three'
+import { touch } from '@/core/device'
 import { clock } from '@/core/loop'
 import { runtime } from '@/core/runtime'
 import { signalColor } from '@/core/signals'
@@ -7,7 +8,7 @@ import { CIRCUIT, INTERSECTIONS, LAKE, MAP_HALF, ROADS, SEA_Z, roadAt } from '@/
 import { INK, type Surface } from './canvas'
 
 /** The whole map painted once: roads from the same centrelines the tyres use. Drawn north up, one unit = one metre. */
-const PX = 2
+const PX = touch ? 1 : 2
 let city: HTMLCanvasElement | null = null
 function paintCity(): HTMLCanvasElement {
   if (city) return city
@@ -45,7 +46,7 @@ const dot = (c: CanvasRenderingContext2D, v: VehicleState, r: number, ink: strin
 
 /** Race: the full circuit, north up. */
 export function drawCircuitMap(s: Surface) {
-  const { ctx: c, w, h, u } = s, k = Math.min(w / 910, h / 890)
+  const { ctx: c, w, h } = s, k = Math.min(w / 910, h / 890), u = Math.min(s.u, w / 160)
   c.translate(w / 2, h / 2); c.scale(k, k); c.translate(-7, 25)
   c.lineJoin = 'round'
   circuitPath(c); c.lineWidth = (11 * u) / k; c.strokeStyle = 'rgba(12,14,16,.72)'; c.stroke()
@@ -62,7 +63,8 @@ export function drawCircuitMap(s: Surface) {
 export function drawCityMap(s: Surface) {
   const me = runtime.player
   if (!me) return
-  const { ctx: c, w, h } = s, k = w / 330, R = Math.min(w, h) / 2
+  // a small map shows less of the city, with bigger marks
+  const { ctx: c, w, h } = s, zoom = w < 150 ? 1.6 : 1, k = (w / 330) * zoom, R = Math.min(w, h) / 2
   c.save()
   c.beginPath(); c.arc(w / 2, h / 2, R - 1, 0, 7); c.fillStyle = 'rgba(22,25,28,.84)'; c.fill(); c.clip()
   c.translate(w / 2, h * 0.64); c.scale(k, k); c.rotate(headingOf(me) + Math.PI); c.translate(-me.position.x, -me.position.z)
@@ -73,11 +75,11 @@ export function drawCityMap(s: Surface) {
       const col = signalColor(n.id, axis, clock.time)
       c.fillStyle = col === 'green' ? INK.go : col === 'red' ? INK.flare : INK.sodium
       const o = axis === 'ns' ? 0 : 9
-      for (const sg of SIDES) { c.beginPath(); c.arc(n.x + sg * o, n.z + sg * (9 - o), 3.2, 0, 7); c.fill() }
+      for (const sg of SIDES) { c.beginPath(); c.arc(n.x + sg * o, n.z + sg * (9 - o), 3.2 * zoom, 0, 7); c.fill() }
     }
   }
-  runtime.vehicles.forEach((v) => { if (v !== me && Math.abs(v.position.x - me.position.x) < 220 && Math.abs(v.position.z - me.position.z) < 220) dot(c, v, 3.6, INK.chalk) })
-  arrow(c, me, 7.5)
+  runtime.vehicles.forEach((v) => { if (v !== me && Math.abs(v.position.x - me.position.x) < 220 && Math.abs(v.position.z - me.position.z) < 220) dot(c, v, 3.6 * zoom, INK.chalk) })
+  arrow(c, me, 7.5 * zoom)
   c.restore()
   c.strokeStyle = INK.seam; c.lineWidth = 1.5 * s.u; c.beginPath(); c.arc(w / 2, h / 2, R - 1, 0, 7); c.stroke()
 }

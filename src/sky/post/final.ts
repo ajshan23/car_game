@@ -2,7 +2,7 @@
 import { IGN_GLSL } from '../fullscreen'
 
 export const FINAL_FRAG = /* glsl */ `
-precision highp float;
+precision highp float; precision highp sampler2D;
 in vec2 vUv; out vec4 o;
 uniform sampler2D uColor, uBloom, uRays, uExposure, uDepth, uLens;
 uniform vec2 uTexel;
@@ -29,7 +29,7 @@ void main() {
   float lensA = 0.0;
   if (uHeat > 0.0) {
     // hot air shivers in a thin band over distant ground
-    float z = texture(uDepth, uv).r, band = exp(-pow((uv.y - uHorizonY) * 26.0, 2.0)) * smoothstep(0.99917, 0.9998, z);
+    float z = texture(uDepth, uv).r, hy = (uv.y - uHorizonY) * 26.0, band = exp(-hy * hy) * smoothstep(0.99917, 0.9998, z);
     vec2 k = vec2(uv.x * uAspect, uv.y) * 46.0;
     uv += band * uHeat * uTexel * vec2(sin(k.y * 3.1 - uTime * 7.0 + 2.0 * sin(k.x * 1.3 + uTime * 2.1)), 1.3 * sin(k.x * 1.7 + k.y * 2.3 + uTime * 5.0)) * 1.1;
   }

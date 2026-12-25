@@ -28,7 +28,7 @@ export function SkySystem() {
 
   useEffect(() => {
     const tables = atmosphereTables()
-    const clouds = new Clouds({ low: 2048, medium: 3072, high: 4096, ultra: 6144 }[quality])
+    const clouds = new Clouds({ low: 1024, medium: 3072, high: 4096, ultra: 6144 }[quality])
     const u = domeUniforms(clouds)
     const view = hdrTarget(256, 144, { wrapS: THREE.RepeatWrapping })
     const skyView = new Pass(SKYVIEW_FRAG, {
@@ -40,7 +40,7 @@ export function SkySystem() {
     u.uNoise.value = clouds.noiseTexture
     const { dome, env, dispose: disposeDome } = createDome(u)
     const sunLights = new SunLights(quality), lamps = new Lamps()
-    const ground = new Ground(), rain = new Precipitation(quality, clouds.noiseTexture), lightning = new Lightning(u.uPixel)
+    const ground = new Ground(quality === 'low' ? 512 : 1536), rain = new Precipitation(quality, clouds.noiseTexture), lightning = new Lightning(u.uPixel)
     const sun = u.uSun.value, moon = u.uMoon.value
     const fog = new THREE.FogExp2(0x000000, 0.0001), oldFog = scene.fog, oldEnv = scene.environment
     scene.fog = fog
@@ -79,7 +79,7 @@ export function SkySystem() {
       fog.color.setRGB(u.uAtmAmb.value.x, u.uAtmAmb.value.y, u.uAtmAmb.value.z)
       fog.density = 0.0006 + look.haze * 0.5 + look.fog * 0.6
 
-      if (!environment) { environment = new SkyEnvironment(gl, env); scene.environment = environment.texture }
+      if (!environment) { environment = new SkyEnvironment(gl, env, quality === 'low' ? 60 : 6); scene.environment = environment.texture }
       if (clouds.ready !== wasReady && u.uCloudSun.value.w >= 1) { wasReady = true; environment.flush() }
       environment.update(Math.max(dt, 1 / 120), clouds.shownCover)
       scene.environmentIntensity = look.ambient * (1 + runtime.env.flash * 5)

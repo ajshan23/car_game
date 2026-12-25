@@ -1,6 +1,7 @@
 /** Everything painted on or let into the asphalt, as thin decals carrying their own analytic edges. */
 import * as THREE from 'three'
 import { dropCanvas } from '@/core/assets'
+import { budget } from '@/core/budget'
 import { mulberry32 } from '@/core/rng'
 import { CIRCUIT, CITY_PLINTH, GRID_HW, GRID_SLOTS, INTERSECTIONS, RING_HW, ROADS, circuitAt, cityMask, roadAt, roadSDF, terrainHeight, type Road } from '../layout'
 import { YARDS } from '../plan/buildings'
@@ -14,8 +15,9 @@ const CELLS = ['up', 'upLeft', 'upRight', 'left', 'right', 'manhole', 'manhole2'
 type Cell = (typeof CELLS)[number]
 const GRID = 6
 export function paintAtlas(): THREE.Texture {
-  const S = 2048, q = S / GRID, c = document.createElement('canvas'); c.width = c.height = S
-  const g = c.getContext('2d')!; g.fillStyle = '#000'; g.fillRect(0, 0, S, S)
+  // drawn for 2048, scaled to what the budget allows
+  const S = 2048, N = budget().paintMap, q = S / GRID, c = document.createElement('canvas'); c.width = c.height = N
+  const g = c.getContext('2d')!; g.scale(N / S, N / S); g.fillStyle = '#000'; g.fillRect(0, 0, S, S)
   const r = mulberry32(9)
   const head = (x: number, y: number, a: number, s = 1) => { g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); g.moveTo(0, -78 * s); g.lineTo(50 * s, 18 * s); g.lineTo(-50 * s, 18 * s); g.closePath(); g.fill(); g.restore() }
   const draw: Record<string, () => void> = {

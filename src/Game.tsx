@@ -6,6 +6,7 @@ import { CameraRig } from '@/camera/CameraRig'
 import { Vehicles } from '@/cars/Vehicles'
 import { useLoaders } from '@/core/assets'
 import { clock, tick } from '@/core/loop'
+import { useResolution } from '@/core/resolution'
 import { useGame } from '@/core/store'
 import { DamageSystem } from '@/damage/DamageSystem'
 import { InputSystem } from '@/input/InputSystem'
@@ -15,6 +16,7 @@ import { physics } from '@/physics/index'
 import { RaceSystem } from '@/race/RaceSystem'
 import { PostFX } from '@/sky/PostFX'
 import { SkySystem } from '@/sky/SkySystem'
+import { problem } from '@/ui/problem'
 import { World } from '@/world/World'
 
 export function GameLoop() {
@@ -26,16 +28,16 @@ export function GameLoop() {
 }
 function Loaders({ children }: { children: React.ReactNode }) { useLoaders(); return <>{children}</> }
 
-export const GL_PROPS = { antialias: false, powerPreference: 'high-performance', stencil: false, depth: true } as const
+export const GL_PROPS = { antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false, depth: true } as const
 
 export function Game() {
   const quality = useGame((s) => s.quality)
   const [ready, setReady] = useState(false)
-  useEffect(() => { physics.init().then(() => setReady(true)) }, [])
-  const dpr = { low: 0.75, medium: 1, high: 1.25, ultra: 1.75 }[quality]
+  useEffect(() => { physics.init().then(() => setReady(true), (e) => problem('physics', e)) }, [])
+  const { dpr, Governor } = useResolution(quality)
   return (
     <Canvas
-      shadows={quality !== 'low'} dpr={Math.min(dpr, window.devicePixelRatio)}
+      shadows={quality !== 'low'} dpr={dpr}
       // every new size rebuilds the picture's buffers, so wait until the edge stops moving
       resize={{ debounce: { resize: 160, scroll: 50 } }}
       camera={{ fov: 55, near: 0.1, far: 4000, position: [40, 60, 470] }}
@@ -50,7 +52,8 @@ export function Game() {
         {ready && (<><PhysicsSystem /><RaceSystem /><Vehicles /><DamageSystem /><Npcs /></>)}
         <CameraRig />
         <AudioSystem />
-        <PostFX />
+        <PostFX wait />
+        <Governor />
       </Loaders>
     </Canvas>
   )

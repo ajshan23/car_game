@@ -1,9 +1,14 @@
+import { touch } from '@/core/device'
 import { events } from '@/core/events'
 import { clamp } from '@/core/rng'
 import { runtime } from '@/core/runtime'
 import type { VehicleState } from '@/core/types'
 
 interface Actuator { playEffect(type: 'dual-rumble', p: { duration: number; strongMagnitude: number; weakMagnitude: number }): Promise<unknown> }
+
+let quiet = 0
+/** The motor in a phone has one strength, so a harder hit is a longer buzz. Scraping along a wall must not keep it running. */
+const buzz = (ms: number) => { const now = performance.now(); if (!touch || now < quiet) return; quiet = now + ms + 140; navigator.vibrate?.(ms) }
 
 /** Gamepad vibration: crashes on the heavy motor, tyre slip, kerbs, anti-lock and gear changes on the light one. */
 export class Rumble {
@@ -13,9 +18,15 @@ export class Rumble {
 
   listen(): () => void {
     const off = [
-      events.on('collision', (e) => { const v = runtime.player; if (v && e.vehicleId === v.id) this.hit = Math.max(this.hit, clamp(e.impulse / v.spec.mass / 6, 0, 1)) }),
-      events.on('shift', (e) => { if (e.vehicleId === runtime.playerId) this.kick = e.missed ? 0.8 : 0.35 }),
-      events.on('grind', (e) => { if (e.vehicleId === runtime.playerId) this.kick = 0.9 }),
+      events.on('collision', (e) => {
+        const v = runtime.player
+        if (!v || e.vehicleId !== v.id) return
+        const hit = clamp(e.impulse / v.spec.mass / 6, 0, 1)
+        this.hit = Math.max(this.hit, hit)
+        if (hit > 0.06) buzz(Math.round(15 + hit * 65))
+      }),
+      events.on('shift', (e) => { if (e.vehicleId === runtime.playerId) { this.kick = e.missed ? 0.8 : 0.35; buzz(e.missed ? 30 : 14) } }),
+      events.on('grind', (e) => { if (e.vehicleId === runtime.playerId) { this.kick = 0.9; buzz(30) } }),
     ]
     return () => off.forEach((f) => f())
   }

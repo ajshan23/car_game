@@ -94,7 +94,7 @@ vec2 panoUv(vec3 d) { return vec2(atan(d.z, d.x) / 6.2831853 + 0.5, pow(clamp(as
 vec3 panoDir(vec2 uv) { float el = pow(uv.y, 1.25) * 1.5707963, az = (uv.x - 0.5) * 6.2831853; return vec3(cos(az) * cos(el), sin(el), sin(az) * cos(el)); }`
 
 const MARCH_FRAG = /* glsl */ `
-precision highp float; precision highp sampler3D;
+precision highp float; precision highp sampler2D; precision highp sampler3D;
 in vec2 vUv; out vec4 o;
 uniform vec3 uLight; uniform float uCirrus, uFrame, uKeep; uniform vec2 uCirrusDrift, uShift; uniform sampler2D uPrev;
 ${FIELD_GLSL}
@@ -166,7 +166,7 @@ void main() {
 }`
 
 const SHADOW_FRAG = /* glsl */ `
-precision highp float; precision highp sampler3D;
+precision highp float; precision highp sampler2D; precision highp sampler3D;
 in vec2 vUv; out vec4 o;
 uniform vec3 uLight;
 ${FIELD_GLSL}

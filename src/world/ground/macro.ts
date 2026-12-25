@@ -1,6 +1,7 @@
 /** Low-frequency maps painted once at load: what a road looks like after ten years of traffic, and where paths run through the park. */
 import * as THREE from 'three'
 import { dropCanvas } from '@/core/assets'
+import { budget } from '@/core/budget'
 import { mulberry32 } from '@/core/rng'
 import { CIRCUIT, CIRCUIT_LENGTH, LAKE, ROADS, RING_HW, roadAt } from '../layout'
 import { PATHS } from '../plan/streets'
@@ -23,7 +24,7 @@ const texture = (c: HTMLCanvasElement) => { const t = dropCanvas(new THREE.Canva
 
 /** R rubber and grime, G newer resurfaced stretches, B polished wheel paths. Covers x,z ∈ [-500, 500]. */
 export function roadMacro(): THREE.Texture {
-  const N = 2048, k = N / 1000, { c, g } = canvas(N, N)
+  const N = budget().paintMap, k = N / 1000, { c, g } = canvas(N, N)
   g.fillStyle = '#000'; g.fillRect(0, 0, N, N); g.globalCompositeOperation = 'lighter'
   g.setTransform(k, 0, 0, k, N / 2, N / 2); g.lineCap = 'butt'; g.lineJoin = 'round'
   const r = mulberry32(17)
@@ -53,7 +54,7 @@ export function roadMacro(): THREE.Texture {
 }
 /** Park map over x ∈ [-512, 512], z ∈ [-512, 512]: R path wear, G shade and litter under trees, B mown grass round the lake and verges. */
 export function parkMap(): THREE.Texture {
-  const N = 4096, k = N / 1024, { c, g } = canvas(N, N)
+  const N = budget().parkMap, k = N / 1024, { c, g } = canvas(N, N)
   g.fillStyle = '#000'; g.fillRect(0, 0, N, N); g.globalCompositeOperation = 'lighter'
   g.setTransform(k, 0, 0, k, N / 2, N / 2); g.lineCap = 'round'; g.lineJoin = 'round'
   // soft discs under the canopies; a pre-rendered sprite is far faster than thousands of gradients

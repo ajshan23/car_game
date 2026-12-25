@@ -6,6 +6,7 @@ import type { FromWorker, SkinLayout, ToWorker } from './deform.worker'
 
 const LODS = ['hero', 'lod1'] as const, BUCKETS = ['opaque', 'glass'] as const
 type Lod = (typeof LODS)[number]
+const lodsOf = (a: CarAsset): readonly Lod[] => (a.hero === a.lod1 ? ['lod1'] : LODS)
 type Bucket = (typeof BUCKETS)[number]
 
 /** Swap the shared skin of one car for a private copy it may bend. Everything that never changes stays shared. */
@@ -46,7 +47,7 @@ export class SkinService {
 
   /** Ship one rest skin per call, so the copies are spread over frames before anything crashes. Returns true when all are there. */
   register(asset: CarAsset): boolean {
-    for (const lod of LODS) for (const b of BUCKETS) {
+    for (const lod of lodsOf(asset)) for (const b of BUCKETS) {
       const key = `${asset.id}:${lod}:${b}`
       if (this.sent.has(key)) continue
       const g = asset[lod][b], verts = asset[lod][`${b}Verts`]
@@ -58,11 +59,11 @@ export class SkinService {
     return true
   }
   /** Copy the skin up front for a car that is sure to be hit. */
-  prepare(vis: CarVisual) { own(vis, 'hero', 'opaque'); own(vis, 'hero', 'glass') }
+  prepare(vis: CarVisual) { own(vis, vis.lod, 'opaque'); own(vis, vis.lod, 'glass') }
 
   dent(id: string, vis: CarVisual, dent: Dent, shape: Shape, scale: Float32Array) {
     while (!this.register(vis.asset)) { /* first crash of a type nobody prepared */ }
-    const order: Lod[] = vis.lod === 'hero' ? ['hero', 'lod1'] : ['lod1', 'hero']
+    const all = lodsOf(vis.asset), order = vis.lod === 'hero' ? all : [...all].reverse()
     for (const lod of order) for (const b of BUCKETS) {
       this.post({ type: 'dent', id, key: `${vis.asset.id}:${lod}:${b}`, job: ++this.job, dent, shape, scale })
       this.pending.set(id, (this.pending.get(id) ?? 0) + 1)

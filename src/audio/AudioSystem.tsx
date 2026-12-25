@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { budget } from '@/core/budget'
 import { clock, registerSystem } from '@/core/loop'
 import { runtime } from '@/core/runtime'
 import { useGame } from '@/core/store'
@@ -17,7 +18,7 @@ export class Mixer {
   private lastReal = clock.real
   constructor(graph: Graph) {
     this.graph = graph
-    this.voices = new VoicePool(graph)
+    this.voices = new VoicePool(graph, budget().voices, budget().trafficVoices)
     this.shots = new OneShots(graph, this.voices)
     this.scene = new Scene(graph)
   }
@@ -47,8 +48,9 @@ let ctx: AudioContext | null = null, mixer: Mixer | null = null, starting: Promi
 export const audio = {
   /** Start or wake the sound. Must first be called from a user gesture; later calls are cheap. */
   async resume(): Promise<void> {
-    if (!mounted) return
-    if (!ctx) { ctx = new AudioContext({ latencyHint: 'interactive' }) }
+    // worklets exist on https and localhost only; elsewhere the game is played without sound
+    if (!mounted || !window.isSecureContext) return
+    if (!ctx) { ctx = new AudioContext({ latencyHint: useGame.getState().quality === 'low' ? 'balanced' : 'interactive' }) }
     const c = ctx
     starting ??= Graph.create(c).then((g) => { if (ctx === c) mixer = new Mixer(g) }).catch((e) => { starting = null; console.error('[audio] could not start', e) })
     if (c.state !== 'running' && !document.hidden) await c.resume()

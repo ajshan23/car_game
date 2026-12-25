@@ -67,6 +67,7 @@ export class CarVisual {
     setPaint(this.uniforms, paint)
     this.materials = createCarMaterials(this.uniforms, opts)
     this.geo = { hero: { ...asset.hero }, lod1: { ...asset.lod1 } }
+    if (asset.hero === asset.lod1) this.lod = 'lod1'
     this.pose = createPose(asset)
     const sphere = new THREE.Sphere(asset.min.clone().add(asset.max).multiplyScalar(0.5), asset.max.distanceTo(asset.min) * 0.6)
     const mesh = (g: THREE.BufferGeometry, m: THREE.Material) => {
@@ -83,7 +84,7 @@ export class CarVisual {
 
   setPaint(css: string) { setPaint(this.uniforms, css) }
 
-  setLod(l: 'hero' | 'lod1') { if (l !== this.lod) { this.lod = l; this.applyGeometry() } }
+  setLod(l: 'hero' | 'lod1') { if (l !== this.lod && this.asset.hero !== this.asset.lod1) { this.lod = l; this.applyGeometry() } }
   applyGeometry() { const g = this.geo[this.lod]; this.opaque.geometry = g.opaque; this.glass.geometry = g.glass }
 
   resetParts() {

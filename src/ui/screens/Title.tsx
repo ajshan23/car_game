@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { touch } from '@/core/device'
 import { skipIntro, useUi } from '../flow'
 
 /** Shown over the opening. The name starts condensed and pulls out to full width, like a car leaving the line. */
@@ -14,7 +15,7 @@ export function Title() {
     <div className="screen intro">
       <i className="bar top" data-open={title || undefined} /><i className="bar bottom" data-open={title || undefined} />
       {title && <h1 className="title-reveal">Apex City</h1>}
-      {!title && <p className="skip"><kbd>Space</kbd>Skip</p>}
+      {!title && <p className="skip">{touch ? 'Tap to skip' : <><kbd>Space</kbd>Skip</>}</p>}
     </div>
   )
 }

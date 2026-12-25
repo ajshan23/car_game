@@ -1,6 +1,7 @@
 import { useEffect, type PointerEvent } from 'react'
 import { SUPERCARS, SUPERCAR_IDS } from '@/cars/specs'
 import { orbitBy, orbitZoom } from '@/camera/orbit'
+import { touch } from '@/core/device'
 import { registerSystem } from '@/core/loop'
 import { useGame } from '@/core/store'
 import type { CarSpec, SuperCarId, Transmission } from '@/core/types'
@@ -8,6 +9,7 @@ import { Button, Choice, Hints, click } from '../controls'
 import { leaveGarage, startSession, useUi } from '../flow'
 import { ENGINE_NAME, engineFigures } from '../format'
 import { useLayer } from '../nav'
+import { turntable } from '../touch/turntable'
 import { TRANSMISSION } from '../words'
 
 const GEARBOXES = (Object.keys(TRANSMISSION) as Transmission[]).map((value) => ({ value, label: TRANSMISSION[value].name }))
@@ -24,7 +26,7 @@ export function Garage() {
   }), [])
   return (
     <div className="screen garage" ref={ref}>
-      <div className="turntable" onPointerMove={drag} onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)} onWheel={(e) => orbitZoom(e.deltaY * 0.0008)} aria-hidden />
+      <div className="turntable" {...(touch ? turntable : { onPointerMove: drag, onPointerDown: (e: PointerEvent) => e.currentTarget.setPointerCapture(e.pointerId) })} onWheel={(e) => orbitZoom(e.deltaY * 0.0008)} aria-hidden />
       <section className="garage-cars" aria-label="Car">
         <h2>Garage</h2>
         {SUPERCAR_IDS.map((id) => {

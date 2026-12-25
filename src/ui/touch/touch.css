@@ -1,0 +1,183 @@
+/* Everything here needs data-touch on the root element. 599 px of height divides phones from tablets, 419 px small phones from large ones. */
+
+/* Fingers need the same size on every screen, so one rem moves less than it does on a desk: 11 px at 640×320, 15 px on a tablet. */
+html[data-touch] { font-size: clamp(11px, min(1.55vw, 3vh), 15px); font-size: clamp(11px, min(1.55vw, 3dvh), 15px); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html[data-touch], [data-touch] body { overscroll-behavior: none; touch-action: none; }
+[data-touch] .apex {
+  /* clear of the notch and the home bar */
+  --l: max(12px, env(safe-area-inset-left)); --r: max(12px, env(safe-area-inset-right)); --t: max(8px, env(safe-area-inset-top)); --b: max(12px, env(safe-area-inset-bottom));
+  --edge: max(2rem, calc(env(safe-area-inset-left) + .5rem), calc(env(safe-area-inset-right) + .5rem));
+  --dial: 7.6rem; --map: 8rem;
+  touch-action: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+[data-touch] :is(.settings-body, .sheet, .results-table) { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+[data-touch] .btn:active { filter: brightness(1.25); }
+
+/* ───────── thumbs ───────── */
+.thumbs { position: absolute; inset: 0; animation: fade .3s both; --gas: clamp(84px, 12.5vw, 116px); --brake: clamp(74px, 11vw, 100px); }
+.thumbs [data-t] { position: relative; pointer-events: auto; touch-action: none; }
+.thumbs [data-t] * { pointer-events: none; }
+.thumbs button { isolation: isolate; border: 1.5px solid rgba(240, 237, 228, .5); border-radius: .35rem; background: rgba(12, 14, 16, .5); color: var(--chalk); }
+/* the finger may miss by half the gap, and past the outer edges as far as the glass goes */
+.thumbs button::after { content: ""; position: absolute; inset: -5px; }
+.thumbs svg { display: block; width: 26px; height: 26px; margin: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+.thumbs .steer { position: absolute; left: 0; bottom: 0; width: 48%; height: 72%; }
+.steer-pad { position: absolute; left: calc(var(--l) + 104px); bottom: calc(var(--b) + 84px); width: 0; height: 0; opacity: .7; transition: transform .18s ease-out, opacity .18s; }
+.steer[data-on] .steer-pad { opacity: 1; transition: opacity .1s; }
+.steer-pad i { position: absolute; left: -100px; top: -26px; width: 200px; height: 52px; border: 1.5px solid rgba(240, 237, 228, .45); border-radius: 26px; background: rgba(12, 14, 16, .45); }
+.steer-pad i::before, .steer-pad i::after { content: ""; position: absolute; top: 19px; width: 11px; height: 11px; border: solid var(--chalk); border-width: 0 0 2.5px 2.5px; }
+.steer-pad i::before { left: 18px; transform: rotate(45deg); } .steer-pad i::after { right: 18px; transform: rotate(-135deg); }
+.steer-pad b { position: absolute; left: -28px; top: -28px; width: 56px; height: 56px; border: 2px solid var(--chalk); border-radius: 50%; background: rgba(12, 14, 16, .7); transition: transform .18s ease-out; }
+.steer[data-on] .steer-pad b { background: var(--chalk); transition: none; }
+
+.feet { position: absolute; right: var(--r); bottom: var(--b); display: grid; gap: 8px; grid-template: "hand hand" 52px "brake gas" clamp(108px, 34vh, 172px) / var(--brake) var(--gas); }
+.thumbs[data-gears] .feet { grid-template: "hand down up" 52px "clutch brake gas" clamp(108px, 34vh, 172px) / 62px var(--brake) var(--gas); }
+.hand { grid-area: hand; } .up { grid-area: up; } .down { grid-area: down; } .clutch { grid-area: clutch; } .brake { grid-area: brake; } .gas { grid-area: gas; }
+.thumbs .pedal { display: flex; align-items: flex-end; justify-content: center; padding-bottom: 9px; font-size: max(11px, .95rem); line-height: 1.2; font-weight: 640; text-shadow: 0 0 4px rgba(0, 0, 0, .9); background-image: repeating-linear-gradient(0deg, transparent 0 9px, rgba(240, 237, 228, .13) 9px 11px); }
+.pedal i { position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--ink); opacity: .8; transform: scaleY(var(--v, 0)); transform-origin: 50% 100%; }
+.gas { --ink: #2f8f50; } .brake { --ink: #c23622; } .clutch { --ink: #6b7175; }
+.clutch[data-on] i { transform: none; }
+.thumbs .pedal::after { bottom: calc(var(--b) * -1); } .thumbs .gas::after { right: calc(var(--r) * -1); }
+.thumbs [data-on]:is(.pedal, .tap) { border-color: var(--chalk); }
+.thumbs .tap[data-on] { background: var(--chalk); color: var(--tar); }
+.hud[data-ask="1"] ~ .thumbs .up, .hud[data-ask="-1"] ~ .thumbs .down { background: var(--flare); border-color: var(--flare); color: #1c0602; }
+.tops { position: absolute; right: var(--r); top: var(--t); display: flex; gap: 8px; }
+.tops button { width: 48px; height: 48px; }
+
+/* ───────── driving ───────── */
+/* top left: place, map; top centre: revs, gear, speed; top right: under the buttons, the clock */
+[data-touch] .hud-tl { left: var(--l); top: var(--t); }
+[data-touch] .hud-pos { gap: .35rem; }
+[data-touch] .hud-pos b { font-size: 3.4rem; }
+[data-touch] .hud-pos span { font-size: 1.2rem; }
+[data-touch] .hud-lap { margin: .35rem 0 0; font-size: 1.1rem; }
+[data-touch] .hud-place { font-size: 1.6rem; }
+[data-touch] .hud-when { font-size: 1.05rem; }
+[data-touch] .hud-bl { left: var(--l); top: calc(var(--t) + 5.4rem); bottom: auto; gap: .5rem; }
+[data-touch] .hud-map { width: var(--map) !important; height: var(--map) !important; }
+[data-touch] .hud-car { display: none; }
+[data-touch] .hud[data-hurt="1"] .hud-car { display: flex; }
+[data-touch] .hud-car canvas { width: 4.4rem; height: 5.6rem; }
+[data-touch] .tower { position: absolute; }
+[data-touch] .hud-tr { right: var(--r); top: calc(var(--t) + 56px); width: 12rem; }
+[data-touch] .hud-now { font-size: 2rem; }
+[data-touch] .hud-delta { height: 1.5rem; margin-top: .2rem; font-size: 1.25rem; line-height: 1.5rem; }
+[data-touch] .hud-side, [data-touch] .hud-prompt, [data-touch] .hud-boost, [data-touch] .hud-clutch { display: none; }
+[data-touch] .hud-br { left: 50%; right: auto; top: var(--t); bottom: auto; transform: translateX(-50%); }
+[data-touch] .hud-tach { width: calc(var(--dial) + 6.4rem); height: var(--dial); background: rgba(12, 14, 16, .7); border-radius: calc(var(--dial) / 2) .35rem .35rem calc(var(--dial) / 2); }
+[data-touch] .hud-tach canvas { width: var(--dial); height: var(--dial); }
+[data-touch] .hud-gear { right: auto; width: var(--dial); font-size: calc(var(--dial) * .36); }
+[data-touch] .hud-speed { left: calc(var(--dial) + .2rem); right: .4rem; top: calc(var(--dial) * .5 - 2.8rem); bottom: auto; }
+[data-touch] .hud-speed b { font-size: 2.7rem; }
+[data-touch] .hud-speed small { margin-top: 0; }
+[data-touch] .lamp { bottom: calc(var(--dial) * .5 - 2.9rem); padding: 0 .25rem; line-height: 1.35; }
+[data-touch] .lamp.abs { left: calc(var(--dial) + .4rem); }
+[data-touch] .lamp.tc { right: .6rem; }
+[data-touch] .hud-top { top: calc(var(--t) + var(--dial) + .4rem); }
+[data-touch] .hud-lamps { position: absolute; top: 0; left: 50%; width: max-content; transform: translateX(-50%); gap: .9rem; padding: .8rem 1.1rem; }
+[data-touch] .hud-lamps i { flex: none; width: 3.2rem; height: 3.2rem; }
+/* the light is still up while the first message may come */
+[data-touch] .hud-lamps:not([data-n="0"]) + .hud-msg { margin-top: 5.6rem; }
+[data-touch] .hud-msg { max-width: 46vw; padding: .4rem 1rem .46rem; font-size: 1.25rem; white-space: normal; text-align: center; }
+
+@media (min-height: 600px) {
+  [data-touch] .apex { --dial: 9rem; --map: 9.5rem; --edge: 3.25rem; }
+  [data-touch] .tower { left: 0; top: calc(6.2rem + var(--map)); width: 14rem; }
+  [data-touch] .hud-msg { max-width: 34vw; }
+}
+@media (max-height: 599px) {
+  /* beside the map, so the thumb has the lower left to itself */
+  [data-touch] .tower { left: calc(var(--map) + .9rem); top: .1rem; width: 11.5rem; }
+  [data-touch] .tower li[data-near="0"], [data-touch] .hud-car ul, [data-touch] .hud-sectors, [data-touch] .hud-tr dl { display: none; }
+}
+@media (max-height: 419px) { [data-touch] .tower { display: none; } }
+
+/* ───────── menus, any touch screen ───────── */
+[data-touch] .loading-dial { width: min(24rem, 84vh); height: min(24rem, 84vh); }
+[data-touch] .title-reveal { font-size: min(8.8rem, 11.5vw); }
+[data-touch] .skip { bottom: calc(var(--b) + .3rem); }
+[data-touch] .btn { min-height: 48px; }
+[data-touch] .btn.menu-item { display: flex; align-items: center; min-width: 13rem; }
+[data-touch] .row { align-items: center; }
+[data-touch] .row:hover { background: none; }
+[data-touch] .row-options { margin: -.4rem 0 -.4rem -.9rem; row-gap: 0; }
+/* 48 px to hit, 36 px to see */
+[data-touch] .opt { display: inline-flex; align-items: center; min-height: 48px; min-width: 44px; justify-content: center; padding: 0 .9rem; border: solid transparent; border-width: 6px 0; background-clip: padding-box; font-size: 1.1rem; }
+[data-touch] .row-slider { height: 48px; }
+[data-touch] .apex input[type="range"] { height: 48px; touch-action: pan-y; }
+[data-touch] .apex input[type="range"]::-webkit-slider-thumb { width: 26px; height: 36px; margin-top: calc(.17rem - 18px); }
+[data-touch] .apex input[type="range"]::-moz-range-thumb { width: 26px; height: 36px; }
+[data-touch] .settings { max-width: 100%; }
+[data-touch] .results-table { min-height: 0; }
+[data-touch] .settings-side { padding-bottom: calc(var(--b) + .8rem); }
+[data-touch] .tab { display: flex; align-items: center; min-height: 48px; }
+[data-touch] .keys :is(th, td):nth-child(2):nth-last-child(2) { display: none; }
+[data-touch] .paints { gap: 0; margin-left: -6px; }
+[data-touch] .paint { width: 48px; height: 48px; border: 6px solid transparent; background-clip: padding-box; }
+[data-touch] .paint[aria-pressed="true"] { box-shadow: inset 0 0 0 3px var(--chalk), inset 0 0 0 6px var(--tar); }
+[data-touch] .paint-name { left: 6px; }
+[data-touch] .garage-foot { padding-bottom: calc(var(--b) + .8rem); }
+[data-touch] .sheet { max-height: calc(100% - 14rem); }
+[data-touch] .curve text { font-size: 12px; } [data-touch] .curve :is(.ps-tag, .nm-tag) { font-size: 13px; }
+
+/* ───────── menus on a phone ───────── */
+@media (max-height: 599px) {
+  [data-touch] .menu-title, [data-touch] .pause h2 { top: calc(var(--t) + .6rem); font-size: 1.5rem; }
+  /* from the left edge, or the painted mark beside the chosen item would be cut off */
+  [data-touch] :is(.menu, .pause) .menu-list { left: 0; top: calc(var(--t) + 2.4rem); bottom: 4px; padding: 0 1rem 0 var(--edge); transform: none; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+  [data-touch] .menu-list > * { flex: none; } [data-touch] .menu-list > :first-child { margin-top: auto; } [data-touch] .menu-list > :last-child { margin-bottom: auto; }
+  [data-touch] .btn.menu-item { padding: 0; font-size: 2.5rem; line-height: 1; }
+  [data-touch] .menu-sky { top: calc(var(--t) + .6rem); font-size: 1.2rem; }
+  [data-touch] .menu-what, [data-touch] .menu-note { left: auto; right: var(--edge); width: min(24rem, 38vw); padding: .7rem 1rem; font-size: 1.1rem; background: rgba(15, 18, 20, .85); border-radius: .16rem; }
+  [data-touch] .menu-what { top: auto; bottom: calc(var(--b) + .4rem); }
+  [data-touch] .menu-note { top: calc(var(--t) + 3rem); max-width: none; }
+
+  [data-touch] .settings { right: 0; width: auto; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+  [data-touch] .settings-side { flex-direction: row; align-items: center; padding: 0 var(--edge) 0 calc(var(--edge) - .8rem); border-right: 0; border-bottom: 1px solid #262b2f; overflow-x: auto; touch-action: pan-x; scrollbar-width: none; }
+  [data-touch] .settings-side h2 { display: none; }
+  [data-touch] .tab { flex: none; min-height: 52px; padding: 0 .8rem; font-size: 1.25rem; }
+  /* the painted mark lies under the word instead of beside it */
+  [data-touch] .tab[aria-pressed="true"]::before { left: .8rem; right: .8rem; top: auto; bottom: 0; width: auto; height: 4px; margin: 0; background: var(--sodium); }
+  [data-touch] .settings-side .done { position: sticky; right: 0; margin: 0 0 0 auto; padding: 0 1.4rem; min-height: 40px; }
+  [data-touch] .settings-side .done::after { content: ""; position: absolute; inset: -6px 0; }
+  [data-touch] .settings-body { padding: .3rem var(--edge) calc(var(--b) + .6rem); }
+  [data-touch] .settings .row { grid-template-columns: minmax(0, 16rem) minmax(0, 1fr); gap: 1.4rem; padding: .7rem 1.2rem; }
+
+  [data-touch] .garage { --foot: calc(48px + 1.3rem + var(--b)); }
+  [data-touch] .garage-cars { top: calc(var(--t) + .5rem); width: 14rem; }
+  [data-touch] .garage-cars h2 { margin-bottom: .3rem; font-size: 1.5rem; }
+  [data-touch] .car-pick { min-width: 11rem; min-height: 48px; padding: .3rem 0; }
+  [data-touch] .car-pick b { font-size: 1.9rem; }
+  [data-touch] .car-pick[aria-pressed="true"]::before { bottom: 1.2rem; }
+  [data-touch] .car-line, [data-touch] .curve, [data-touch] .paint-name, [data-touch] .gearbox p, [data-touch] .gearbox .row-label { display: none; }
+  [data-touch] .sheet { top: calc(var(--t) + .5rem); width: 19rem; max-height: calc(100% - var(--foot) - var(--t) - 1.3rem); padding: .8rem 1rem .5rem; }
+  [data-touch] .sheet h3 { margin-bottom: .5rem; font-size: 1.2rem; }
+  [data-touch] .sheet dl > div { gap: .8rem; padding: .32rem 0; } [data-touch] .sheet dd { text-align: right; }
+  [data-touch] .garage-foot { grid-template-columns: auto 1fr auto; gap: 1.2rem; align-items: center; padding: .7rem var(--edge) calc(var(--b) + .6rem); }
+  [data-touch] .paints { padding: 0; }
+  [data-touch] .gearbox .row { grid-template-columns: 1fr; justify-content: center; padding: 0; margin: 0; }
+  [data-touch] .gearbox .row-options { flex-wrap: nowrap; justify-content: center; margin: 0; }
+
+  [data-touch] .results { padding: calc(var(--t) + .4rem) var(--edge) calc(var(--b) + .2rem); }
+  [data-touch] .results header { gap: 1.2rem; margin-bottom: .5rem; }
+  [data-touch] .results h2 { font-size: 2.6rem; } [data-touch] .results header p { font-size: 1.15rem; }
+  [data-touch] .results th { padding: 0 1rem .2rem 0; }
+  [data-touch] .results :is(td, td.n) { padding: .32rem 1rem .32rem 0; font-size: 1.1rem; white-space: nowrap; }
+  [data-touch] .results td.pos { width: 3.4rem; padding-left: .9rem; font-size: 1.25rem; }
+  [data-touch] .results footer { margin-top: .7rem; }
+}
+/* paints, gearbox and buttons do not fit side by side any more */
+@media (max-height: 599px) and (max-width: 719px) {
+  [data-touch] .garage { --foot: calc(100px + 1.3rem + var(--b)); }
+  [data-touch] .garage-foot { grid-template: "paints paints" 48px "gearbox go" 48px / 1fr auto; gap: 4px 1rem; }
+  [data-touch] .paints { grid-area: paints; } [data-touch] .gearbox { grid-area: gearbox; } [data-touch] .garage-go { grid-area: go; }
+  [data-touch] .gearbox .row, [data-touch] .gearbox .row-options { justify-content: start; }
+}
+
+/* ───────── held upright ───────── */
+.turn { position: absolute; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; padding: 24px; background: var(--tar); pointer-events: auto; text-align: center; font-size: 20px; line-height: 1.3; font-weight: 680; font-stretch: 108%; }
+.turn svg { width: 112px; height: 112px; fill: none; stroke: var(--chalk); stroke-width: 3.5; stroke-linecap: round; animation: turn 3s cubic-bezier(.5, 0, .2, 1) infinite; }
+.turn rect { stroke: var(--sodium); }
+@keyframes turn { 0%, 20% { transform: none; } 50%, 85% { transform: rotate(-90deg); } 100% { transform: rotate(-90deg); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .turn svg { animation: none; transform: rotate(-90deg); } }

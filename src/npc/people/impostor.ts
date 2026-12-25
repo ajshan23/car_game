@@ -4,13 +4,14 @@
  * every impostor keeps its own colours and is lit like the mesh it replaces.
  */
 import * as THREE from 'three'
+import { budget } from '@/core/budget'
 import { sharedUniforms } from '@/core/shared'
 import type { PersonVariant } from './assets'
 import { COLOR_GLSL, ambientGLSL } from './palette'
 import { CROWD_GLSL, PED_GLSL, PED_TEXELS, RIG_GLSL } from './rig.glsl'
 
-const YAWS = 8, POSES = 8, COLS = 32, CW = 64, CH = 104
-const CELL_W = 1.4, CELL_H = (CELL_W * CH) / CW, BOTTOM = -0.08
+const YAWS = 8, POSES = 8, COLS = 32
+const CELL_W = 1.4, CELL_H = (CELL_W * 104) / 64, BOTTOM = -0.08
 
 type Arms = [number, number, number, number]
 /** sit angle, arms (flex, abduct, twist, elbow), torso lean. Order is known to the vertex shader below. */
@@ -28,9 +29,10 @@ const FRAMES: { sit: number; L: Arms; R: Arms; lean: number }[] = [
 export interface ImpostorAtlas { weights: THREE.Texture; normals: THREE.Texture; dispose: () => void }
 
 export function bakeAtlas(gl: THREE.WebGLRenderer, variants: PersonVariant[]): ImpostorAtlas {
-  const rows = Math.ceil((variants.length * POSES * YAWS) / COLS)
-  // baked with multisampling and depth, about 130 MB, then copied into the two plain textures that stay
-  const rt = new THREE.WebGLRenderTarget(COLS * CW, rows * CH, { count: 2, samples: 4, depthBuffer: true })
+  const rows = Math.ceil((variants.length * POSES * YAWS) / COLS), CW = budget().personCell, CH = (CW * 104) / 64
+  // baked with multisampling and depth, about 130 MB, then copied into the two plain textures that stay; without samples on
+  // small machines, where resolving the whole atlas after each of the 384 pictures takes longer than anything else at start
+  const rt = new THREE.WebGLRenderTarget(COLS * CW, rows * CH, { count: 2, samples: CW < 64 ? 0 : 4, resolveDepthBuffer: false, depthBuffer: true })
   const out = new THREE.WebGLRenderTarget(rt.width, rt.height, { count: 2, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter })
   for (const t of out.textures) { t.generateMipmaps = true; t.anisotropy = 4 }
   const data = new Float32Array(PED_TEXELS * YAWS * 4), tex = new THREE.DataTexture(data, PED_TEXELS, YAWS, THREE.RGBAFormat, THREE.FloatType)

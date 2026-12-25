@@ -89,7 +89,8 @@ export function drawDamage(s: Surface, v: VehicleState) {
     if (d.wheelOff[i]) { c.strokeStyle = INK.flare; c.lineWidth = 1.2 * u; c.setLineDash(DASH); c.strokeRect(-tw, -th2, tw * 2, th2 * 2); c.setLineDash(SOLID) }
     else { c.fillStyle = d.blown[i] ? INK.flare : tyreInk(v.wheels[i].tyreTemp); c.fillRect(-tw, -th2, tw * 2, th2 * 2) }
     c.restore()
-    if (d.wheelOff[i]) continue
+    // below this height the figures would be too small to read; the colour of the tyre says it too
+    if (d.wheelOff[i] || h < 100) continue
     c.font = tempFont(h); c.textAlign = i % 2 ? 'left' : 'right'; c.textBaseline = 'middle'
     c.lineWidth = 3 * u; c.strokeStyle = 'rgba(12,14,16,.75)'; c.fillStyle = INK.chalk
     const label = DEGREES[Math.max(0, Math.min(300, Math.round(v.wheels[i].tyreTemp)))], tx = x + (i % 2 ? 1 : -1) * tw * 1.9

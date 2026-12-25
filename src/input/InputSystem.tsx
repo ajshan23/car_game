@@ -11,12 +11,14 @@ import { PedalLogic, footLimit, slewPedal } from './pedals'
 import { resetPlayer } from './reset'
 import { Rumble } from './rumble'
 import { SteeringFilter } from './steering'
+import { letGo, thumbs } from './touch'
 
 const CAMERAS: CameraMode[] = ['chase', 'chaseFar', 'hood', 'cockpit', 'cinematic']
 const deadzone = (v: number, d: number) => (Math.abs(v) < d ? 0 : (v - Math.sign(v) * d) / (1 - d))
+const larger = (a: number, b: number) => (Math.abs(b) > Math.abs(a) ? b : a)
 const drives = (p: string) => p === 'grid' || p === 'racing' || p === 'roaming'
 
-/** Keyboard and gamepad to the player's car. Runs in the input phase, also while paused so pause can be undone. */
+/** Keyboard, gamepad and thumbs to the player's car. Runs in the input phase, also while paused so pause can be undone. */
 class PlayerInput {
   private readonly held = new Set<Action>()
   private readonly codes = new Set<string>()
@@ -53,7 +55,7 @@ class PlayerInput {
     for (const c of this.codes) if (ACTION_OF.get(c) === a) return
     this.held.delete(a)
   }
-  readonly release = () => { this.held.clear(); this.codes.clear(); this.edges.length = 0 }
+  readonly release = () => { this.held.clear(); this.codes.clear(); this.edges.length = 0; letGo() }
 
   private button(p: Gamepad | null, i: number): boolean { return !!p?.buttons[i]?.pressed }
   private pressed(p: Gamepad | null, i: number): boolean { const now = this.button(p, i), edge = now && !this.padWas[i]; this.padWas[i] = now; return edge }
@@ -75,6 +77,8 @@ class PlayerInput {
       this.lights = runtime.env.night > 0.25 || runtime.env.fog > 0.45 || runtime.env.rain > 0.3
     }
 
+    for (let i = 0; i < thumbs.taps.length; i++) this.edges.push(thumbs.taps[i])
+    thumbs.taps.length = 0
     let shift: 0 | 1 | -1 = 0, gear: number | null = null
     for (let i = 0; i < this.edges.length; i++) {
       const a = this.edges[i]
@@ -97,15 +101,16 @@ class PlayerInput {
       if (this.pressed(pad, PAD.reset)) this.command('reset', g.cameraMode)
     }
 
-    const h = this.held
-    this.go = slewPedal(this.go, h.has('throttle'), dt, 5.5, 9, footLimit(car))
-    this.stop = slewPedal(this.stop, h.has('brake'), dt, 6, 10)
-    this.hand = slewPedal(this.hand, h.has('handbrake'), dt, 12, 12)
-    this.clutch = slewPedal(this.clutch, h.has('clutch'), dt, 9, 3.2)
+    const h = this.held, foot = footLimit(car)
+    // a thumb on glass feels as little of the tyres as a finger on a key, so it gets the same foot
+    this.go = slewPedal(this.go, h.has('throttle') || thumbs.throttle > 0, dt, 5.5, 9, h.has('throttle') ? foot : Math.min(foot, thumbs.throttle))
+    this.stop = slewPedal(this.stop, h.has('brake') || thumbs.brake > 0, dt, 6, 10, h.has('brake') ? 1 : thumbs.brake)
+    this.hand = slewPedal(this.hand, h.has('handbrake') || thumbs.handbrake, dt, 12, 12)
+    this.clutch = slewPedal(this.clutch, h.has('clutch') || thumbs.clutch, dt, 9, 3.2)
     const go = Math.max(this.go, pad ? deadzone(pad.buttons[PAD.throttle]?.value ?? 0, 0.04) : 0), stop = Math.max(this.stop, pad ? deadzone(pad.buttons[PAD.brake]?.value ?? 0, 0.04) : 0)
-    const keys = (h.has('left') ? 1 : 0) - (h.has('right') ? 1 : 0), stick = pad ? -deadzone(pad.axes[0] ?? 0, 0.1) : 0
+    const keys = (h.has('left') ? 1 : 0) - (h.has('right') ? 1 : 0), stick = larger(pad ? -deadzone(pad.axes[0] ?? 0, 0.1) : 0, deadzone(thumbs.steer, 0.05))
     // a gentle curve gives the stick resolution around the centre
-    const analog = keys === 0 && stick !== 0
+    const analog = keys === 0 && (stick !== 0 || thumbs.steering)
 
     // settings may change while a car is on the road
     if (car.transmission !== g.transmission) car.transmission = g.transmission

@@ -1,3 +1,4 @@
+import { budget } from '@/core/budget'
 import { mulberry32 } from '@/core/rng'
 import { impulseResponse } from './acoustics'
 
@@ -93,7 +94,7 @@ export class Graph {
       const send = this.gain(0, c); this.engine.in.connect(send); this.effects.in.connect(send)
       return this.glide(send.gain, 0.25)
     }
-    this.street = reverb('street', 1.5); this.open = reverb('open', 1.6)
+    this.street = reverb('street', 1.5 * budget().reverb); this.open = reverb('open', 1.6 * budget().reverb)
   }
 
   worklet(name: string, outputs: number[], processorOptions: object = {}) {

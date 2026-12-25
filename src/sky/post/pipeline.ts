@@ -126,6 +126,8 @@ export class Pipeline {
     }
   }
 
+  get target() { return this.scene }
+
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, dt: number) {
     const gl = this.gl, t = this.tier, e = runtime.env, g = useGame.getState(), real = Math.max(dt, 1e-3)
     this.frame++
@@ -154,6 +156,8 @@ export class Pipeline {
     this.velocity.u.uEye.value.copy(camera.position)
     gl.setRenderTarget(this.scene)
     gl.render(scene, camera)
+    // three resolves the samples but never says that they are done with; a phone would write them all out to memory
+    if (t.msaa) { const c = gl.getContext() as WebGL2RenderingContext; c.invalidateFramebuffer(c.DRAW_FRAMEBUFFER, [c.COLOR_ATTACHMENT0, c.DEPTH_ATTACHMENT]) }
 
     if (this.ao) {
       this.ao.scene = scene; this.ao.camera = camera

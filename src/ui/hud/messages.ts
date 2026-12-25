@@ -1,3 +1,4 @@
+import { touch } from '@/core/device'
 import type { VehicleState } from '@/core/types'
 
 export type Tone = 'info' | 'warn' | 'stop' | 'good'
@@ -16,7 +17,7 @@ export function carTrouble(v: VehicleState): { text: string; tone: Tone } | null
   return null
 }
 const FIRE = { text: 'Fire. Stop the car', tone: 'stop' } as const
-const DEAD = { text: 'Engine failed. Press R to go on', tone: 'stop' } as const
+const DEAD = { text: touch ? 'Engine failed. Tap the arrow, top right, to go on' : 'Engine failed. Press R to go on', tone: 'stop' } as const
 const HOT = { text: 'Engine overheating. Ease off', tone: 'warn' } as const
 const WEAK = { text: 'Engine losing power', tone: 'warn' } as const
 const TYRE_HOT = { text: 'Tyres overheating', tone: 'warn' } as const

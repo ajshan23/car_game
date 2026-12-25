@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { dropCanvas } from '@/core/assets'
 import { patch } from '../kit/shader'
 
 /** Invented sponsors, 8:1 panels, two columns of eight. */
@@ -21,7 +22,7 @@ export function brandAtlas(): THREE.Texture {
     g.fillStyle = fg; g.textBaseline = 'middle'; g.textAlign = 'center'; let px = 84; const font = () => (g.font = `${i % 3 === 1 ? '600' : '800'} ${px}px "Archivo Variable", "Helvetica Neue", Arial, sans-serif`); font(); while (g.measureText(t).width > w - 210 && px > 30) { px -= 3; font() } g.fillText(t, w / 2 + 62, h / 2 + 4)
     g.restore()
   })
-  atlas = new THREE.CanvasTexture(c); atlas.colorSpace = THREE.SRGBColorSpace; atlas.flipY = false; atlas.anisotropy = 16; atlas.minFilter = THREE.LinearMipmapLinearFilter
+  atlas = dropCanvas(new THREE.CanvasTexture(c)); atlas.colorSpace = THREE.SRGBColorSpace; atlas.flipY = false; atlas.anisotropy = 16; atlas.minFilter = THREE.LinearMipmapLinearFilter
   return atlas
 }
 /** uv rectangle of a brand panel: [u0, v0 (bottom), u1, v1 (top)]. */

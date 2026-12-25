@@ -1,7 +1,7 @@
 /** Screen-space passes between the scene and the final grade. All work in linear HDR. */
 import { IGN_GLSL } from '../fullscreen'
 
-const HEAD = 'precision highp float;\nin vec2 vUv; out vec4 o;\n'
+const HEAD = 'precision highp float; precision highp sampler2D;\nin vec2 vUv; out vec4 o;\n'
 const LUMA = 'float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }'
 export const MAX_BOXES = 8
 
@@ -138,7 +138,8 @@ void main() {
 export const DOWN_FRAG = /* glsl */ `${HEAD}
 uniform sampler2D uColor; uniform vec2 uTexel; uniform float uFirst;
 ${LUMA}
-vec3 t(float x, float y) { return texture(uColor, vUv + vec2(x, y) * uTexel).rgb; }
+// one broken pixel must not spread: max() turns NaN into black
+vec3 t(float x, float y) { return min(max(texture(uColor, vUv + vec2(x, y) * uTexel).rgb, 0.0), 400.0); }
 vec4 k(vec3 c) { float w = uFirst > 0.5 ? 1.0 / (1.0 + luma(c)) : 1.0; return vec4(c * w, w); }
 void main() {
   vec3 a = t(-2.0, 2.0), b = t(0.0, 2.0), c = t(2.0, 2.0), d = t(-2.0, 0.0), e = t(0.0, 0.0), f = t(2.0, 0.0), g = t(-2.0, -2.0), h = t(0.0, -2.0), i = t(2.0, -2.0);
@@ -168,6 +169,7 @@ void main() {
   }
   float L = exp(s / w), key = 0.115 + 0.085 * smoothstep(-2.6, -0.5, log(L) / 2.302585);
   float want = clamp(key / L, uMin, uMax), p = texture(uPrev, vec2(0.5)).r;
+  if (!(want > 0.0)) want = p > 0.0 ? p : 1.0;
   // eyes shut down fast and open slowly
   float rate = 1.0 - exp(-uDt * (want < p ? 2.6 : 1.1));
   o = vec4(p > 0.0 ? exp(mix(log(p), log(want), rate)) : want, L, 0.0, 1.0);

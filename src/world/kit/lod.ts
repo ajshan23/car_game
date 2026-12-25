@@ -7,8 +7,11 @@ const frustum = new THREE.Frustum(), pv = new THREE.Matrix4()
 /** Scales every switching distance; set from the quality setting. */
 const reach = { k2: 1 }
 export const setDetail = (k: number) => { reach.k2 = k * k }
+let turn = 0, made = 0, every = 1
+/** 2 on weak machines: each field is then sorted only every other frame, half of them in each. */
+export const setPace = (n: number) => { every = n }
 /** View frustum of the active camera, refreshed once per frame before any field updates. */
-export function updateFrustum(camera: THREE.Camera) { camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(pv.multiplyMatrices((camera as THREE.PerspectiveCamera).projectionMatrix, camera.matrixWorldInverse)) }
+export function updateFrustum(camera: THREE.Camera) { turn++; camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(pv.multiplyMatrices((camera as THREE.PerspectiveCamera).projectionMatrix, camera.matrixWorldInverse)) }
 
 /**
  * Many copies of a few models. Every frame the visible copies are packed into one InstancedMesh per part and level of
@@ -22,6 +25,7 @@ export class LodField {
   readonly state: Float32Array | null
   /** nearer than this, copies outside the view are kept because their shadows may fall into it */
   shadowReach = 45
+  private readonly slot = made++
 
   constructor(readonly count: number, levels: LodLevel[], private readonly radius: (i: number) => number, o: { state?: boolean; capacity?: number } = {}) {
     this.matrices = new Float32Array(count * 16)
@@ -33,7 +37,7 @@ export class LodField {
       extra?.setUsage(THREE.DynamicDrawUsage)
       const meshes = l.parts.map((p) => {
         let g = p.geometry
-        if (extra) { g = new THREE.BufferGeometry(); g.index = p.geometry.index; for (const k in p.geometry.attributes) g.setAttribute(k, p.geometry.attributes[k]); g.setAttribute('aState', extra) }
+        if (extra) { g = new THREE.BufferGeometry(); g.index = p.geometry.index; for (const k in p.geometry.attributes) g.setAttribute(k, p.geometry.attributes[k]); g.setAttribute('aState', extra); g.boundingSphere = p.geometry.boundingSphere; g.boundingBox = p.geometry.boundingBox }
         const m = new THREE.InstancedMesh(g, p.material, 1)
         m.instanceMatrix = attr; m.count = 0; m.frustumCulled = false; m.castShadow = !!p.cast; m.receiveShadow = p.receive !== false; m.matrixAutoUpdate = false
         if (p.depth) m.customDepthMaterial = p.depth
@@ -46,6 +50,7 @@ export class LodField {
   }
   set(i: number, m: THREE.Matrix4) { m.toArray(this.matrices, i * 16) }
   update(cam: THREE.Vector3) {
+    if ((turn + this.slot) % every && this.levels.some((l) => l.n)) return
     const L = this.levels, M = this.matrices, P = frustum.planes, k2 = reach.k2, near2 = this.shadowReach * this.shadowReach
     for (const l of L) l.n = 0
     for (let i = 0; i < this.count; i++) {

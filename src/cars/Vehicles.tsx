@@ -74,7 +74,7 @@ export function Vehicles() {
         if (!vis) {
           const asset = peekCar(v.carId)
           if (!asset) continue
-          vis = new CarVisual(asset, id, v.paint || CARS[v.carId].paints[0].color, { rain: v.kind !== 'traffic', live: v.kind === 'player' })
+          vis = new CarVisual(asset, id, v.paint || CARS[v.carId].paints[0].color, { rain: v.kind !== 'traffic', live: v.kind === 'player' && (live === 'high' || live === 'ultra') })
           vis.pose.dirt = v.kind === 'traffic' ? 0.25 : 0.04
           visuals.set(id, vis); root.add(vis.group)
         }

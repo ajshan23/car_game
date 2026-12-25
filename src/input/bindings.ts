@@ -24,3 +24,9 @@ export const CONTROL_HELP: readonly (readonly [what: string, keys: string, pad: 
   ['Camera', 'C', 'Y'], ['Look back', 'V', 'Right stick press'], ['Lights', 'L', 'D-pad up'], ['Horn', 'H', 'Left stick press'], ['Engine on, off', 'I', ''],
   ['Back on the road', 'R', 'View'], ['ABS, traction, stability', 'F1 F2 F3', ''], ['Pause', 'Esc P', 'Menu'],
 ]
+/** The same for thumbs on a touch screen. */
+export const TOUCH_HELP: readonly (readonly [what: string, how: string])[] = [
+  ['Steer', 'Left thumb anywhere on the left half, then slide sideways'], ['Accelerate', 'Right pedal. Slide down to ease off'], ['Brake', 'Left pedal. Slide up for all of it, down for less'],
+  ['Reverse', 'Hold the brake once the car stands still'], ['Handbrake', 'Above the pedals'], ['Change gear', 'Arrows above the pedals, unless the gearbox is automatic'],
+  ['Clutch', 'Left of the brake, with a manual gearbox'], ['Pause, camera, back on the road', 'Top right corner'],
+]

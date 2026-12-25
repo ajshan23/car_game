@@ -79,12 +79,14 @@ float pNoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 *
 /** Eyes, brows, lips, stubble and glasses painted on the head: the mesh carries the shape, this carries the expression. */
 const FRAG_FACE = /* glsl */ `
 #ifdef PERSON_NEAR
+// pow() of a negative number is undefined, and phones make use of that
+float sqr(float x) { return x * x; }
 vec3 face(vec3 skin, vec3 q, float seed, bool woman, inout float gloss) {
   float front = smoothstep(-0.055, -0.02, q.z), ax = abs(q.x), s1 = fract(seed * 11.3), s2 = fract(seed * 29.9), s3 = fract(seed * 53.1), s4 = fract(seed * 71.7);
   vec3 c = skin * (1.0 - 0.3 * smoothstep(-0.085, -0.13, q.y) * front); // under the chin
   c = mix(c, c * vec3(1.1, 0.84, 0.8), (0.35 + 0.35 * s2) * front * exp(-dot(vec2(ax - 0.042, q.y + 0.036) * 32.0, vec2(ax - 0.042, q.y + 0.036) * 32.0))); // cheeks
-  c = mix(c, c * vec3(1.06, 0.88, 0.86), 0.5 * front * exp(-pow(ax / 0.012, 2.0) - pow((q.y + 0.036) / 0.012, 2.0))); // tip of the nose
-  float socket = exp(-pow((ax - 0.031) / 0.02, 2.0) - pow((q.y - 0.004) / 0.014, 2.0)); c *= 1.0 - 0.26 * socket * front;
+  c = mix(c, c * vec3(1.06, 0.88, 0.86), 0.5 * front * exp(-sqr(ax / 0.012) - sqr((q.y + 0.036) / 0.012))); // tip of the nose
+  float socket = exp(-sqr((ax - 0.031) / 0.02) - sqr((q.y - 0.004) / 0.014)); c *= 1.0 - 0.26 * socket * front;
   // eyes
   vec2 e = vec2((ax - 0.031) / 0.0132, q.y / 0.0056), at = vec2(ax - 0.031, q.y - 0.0004);
   vec3 iris = dot(skin, vec3(0.33)) < 0.3 || s1 > 0.6 ? vec3(0.045, 0.022, 0.012) : s1 < 0.36 ? vec3(0.07, 0.14, 0.2) : vec3(0.08, 0.1, 0.045);
@@ -95,8 +97,8 @@ vec3 face(vec3 skin, vec3 q, float seed, bool woman, inout float gloss) {
   c = mix(c, vHairCol * 0.8, 0.85 * front * (1.0 - smoothstep(brow, brow * 2.0, abs(q.y - 0.021 + (ax - 0.028) * (ax - 0.028) * 10.0 + (ax - 0.028) * (s3 - 0.4) * 0.22))) * (1.0 - smoothstep(0.017, 0.022, abs(ax - 0.031))));
   // the mouth: some smile by nature, everybody does when they cheer, and shouting opens it
   float open = vMouth, wide = mix(0.021, 0.025, s3) - 0.004 * open, m = q.y + 0.066 - (mix(-1.0, 9.0, s1) + 6.0 * min(open * 3.0, 1.0)) * (ax * ax - 0.00016);
-  float gap = 0.019 * open * (1.0 - pow(ax / wide, 2.0)), lm = m < 0.0 ? min(m + max(gap, 0.0), 0.0) : m;
-  float lip = (1.0 - smoothstep(0.6, 1.1, pow(ax / wide, 2.0) + pow(lm / (woman ? 0.0088 : 0.0074), 2.0))) * front;
+  float gap = 0.019 * open * (1.0 - sqr(ax / wide)), lm = m < 0.0 ? min(m + max(gap, 0.0), 0.0) : m;
+  float lip = (1.0 - smoothstep(0.6, 1.1, sqr(ax / wide) + sqr(lm / (woman ? 0.0088 : 0.0074)))) * front;
   c = mix(c, woman && s2 < 0.4 ? mix(skin * vec3(0.7, 0.3, 0.3), vec3(0.3, 0.03, 0.04), 0.55) : skin * vec3(0.86, 0.5, 0.48), 0.75 * lip);
   c = mix(c, skin * 0.18, front * (1.0 - smoothstep(0.0008, 0.0022, abs(lm))) * (1.0 - smoothstep(wide * 0.8, wide, ax)));
   if (m < 0.0 && m > -gap) c = mix(c, m > -0.0055 && ax < wide * 0.75 ? vec3(0.42, 0.4, 0.37) : vec3(0.035, 0.01, 0.01), front * smoothstep(0.0, 0.3, open));

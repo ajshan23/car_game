@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { loadModel } from '@/core/assets'
+import { asset, loadModel } from '@/core/assets'
 import { standinPerson } from './standin'
 
 type V3 = [number, number, number]
@@ -87,7 +87,7 @@ let cache: Promise<PersonVariant[]> | null = null
 export function loadPeople(): Promise<PersonVariant[]> {
   return (cache ??= (async () => {
     try {
-      const [gltf, meta] = await Promise.all([loadModel('/models/people.glb'), fetch('/models/people.json').then((r) => r.json())])
+      const [gltf, meta] = await Promise.all([loadModel(asset('models/people.glb')), fetch(asset('models/people.json')).then((r) => r.json())])
       return Array.from({ length: VARIANTS }, (_, i) => {
         const m = (meta[`Person_${i}`] ?? meta.meshes?.[`Person_${i}`]) as { pivots: Pivots } & Extras
         return build(i, body(gltf.scene, `Person_${i}`), body(gltf.scene, `Person_${i}_lod1`), m.pivots, m)

@@ -66,5 +66,6 @@ export function leafTexture(): THREE.DataTexture {
   }
   tex = new THREE.DataTexture(mips[0].data, S, S, THREE.RGBAFormat); tex.mipmaps = mips as unknown as THREE.DataTexture['mipmaps']; tex.generateMipmaps = false
   tex.colorSpace = THREE.SRGBColorSpace; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.anisotropy = 4; tex.needsUpdate = true
+  tex.onUpdate = () => { for (const m of mips) m.data = new Uint8Array(0) }
   return tex
 }

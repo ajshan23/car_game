@@ -158,7 +158,7 @@ vec3 skyDir(vec2 uv) {
 }`
 
 export const SKYVIEW_FRAG = /* glsl */ `
-precision highp float;
+precision highp float; precision highp sampler2D;
 in vec2 vUv; out vec4 o;
 uniform sampler2D uTrans, uMulti;
 uniform vec3 uSun, uMoon, uSunE, uMoonE;

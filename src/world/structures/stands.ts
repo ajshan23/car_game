@@ -1,13 +1,15 @@
 import * as THREE from 'three'
+import { budget } from '@/core/budget'
 import { STANDS, STAND_BASE, STAND_ROW_DEPTH as D, STAND_ROW_RISE as R, STAND_SEAT_W, seatPosition, seatsPerRow, terrainHeight, type Stand } from '../layout'
 import { Mesher } from '../kit/mesher'
 import { matte, metal, nightGlow, solid, textured } from '../kit/solid'
 import { brandMaterial, brandUv } from './brands'
 
 /** Seat shell with its feet-level origin where seatPosition() puts it; the sitter faces +Z. */
-function seat(lod: 0 | 1): THREE.BufferGeometry {
+function seat(lod: 0 | 1 | 2): THREE.BufferGeometry {
   const m = new Mesher(); m.tint(1, 1, 1, matte(0.42))
-  if (lod) { m.box(-0.22, 0.36, -0.4, 0.22, 0.44, 0, 'bk'); m.box(-0.22, 0.44, -0.44, 0.22, 0.8, -0.38, 'b') } else {
+  // thousands of seats at once on a phone: a cushion and a backrest, nothing else
+  if (lod === 2) { m.quad(-0.22, 0.44, 0, 0.22, 0.44, 0, 0.22, 0.44, -0.4, -0.22, 0.44, -0.4); m.quad(-0.22, 0.44, -0.38, 0.22, 0.44, -0.38, 0.22, 0.8, -0.44, -0.22, 0.8, -0.44) } else if (lod) { m.box(-0.22, 0.36, -0.4, 0.22, 0.44, 0, 'bk'); m.box(-0.22, 0.44, -0.44, 0.22, 0.8, -0.38, 'b') } else {
     const P: [number, number][] = [[0.42, 0.02], [0.445, -0.02], [0.425, -0.12], [0.42, -0.3], [0.46, -0.37], [0.6, -0.4], [0.8, -0.44], [0.82, -0.455]]
     for (let i = 0; i + 1 < P.length; i++) { const [y0, z0] = P[i], [y1, z1] = P[i + 1]; for (const s of [-1, 0, 1]) { const x0 = s * 0.147 - 0.0735, x1 = x0 + 0.147, l = s < 0 ? 0.03 : 0, r = s > 0 ? 0.03 : 0, up = z0 > -0.35 ? 1 : 0; m.quad(x0, y0 + l * up, z0 + l * (1 - up), x1, y0 + r * up, z0 + r * (1 - up), x1, y1 + r * up, z1 + r * (1 - up), x0, y1 + l * up, z1 + l * (1 - up)) } }
     m.quad(0.22, 0.4, -0.36, -0.22, 0.4, -0.36, -0.22, 0.8, -0.47, 0.22, 0.8, -0.47); m.tint(0.25, 0.25, 0.25, matte(0.7)); m.box(-0.03, 0, -0.3, 0.03, 0.42, -0.24)
@@ -61,7 +63,7 @@ export function createStands() {
     for (const s of list) structure(s, ...M)
     ;[concrete, solid(), panel, brandMaterial(), nightGlow()].forEach((mat, i) => { if (M[i].empty) return; const o = new THREE.Mesh(M[i].build(), mat); o.castShadow = i !== 4; o.receiveShadow = true; o.matrixAutoUpdate = false; group.add(o) })
   }
-  const near = seat(0), far = seat(1), mat = solid(), seats: { a: THREE.InstancedMesh; b: THREE.InstancedMesh; s: Stand }[] = []
+  const plain = budget().plainSeats, near = seat(plain ? 1 : 0), far = seat(plain ? 2 : 1), mat = solid(), seats: { a: THREE.InstancedMesh; b: THREE.InstancedMesh; s: Stand }[] = []
   const q = new THREE.Quaternion(), m4 = new THREE.Matrix4(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), c = new THREE.Color()
   for (const s of STANDS) {
     const per = seatsPerRow(s), n = per * s.rows, a = new THREE.InstancedMesh(near, mat, n), b = new THREE.InstancedMesh(far, mat, n); let i = 0

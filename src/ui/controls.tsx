@@ -1,4 +1,5 @@
 import { useId, type KeyboardEvent, type ReactNode } from 'react'
+import { touch } from '@/core/device'
 import { events } from '@/core/events'
 import { clamp } from '@/core/rng'
 
@@ -49,7 +50,8 @@ export function Slider({ label, note, min, max, step, value, format, onChange, f
   )
 }
 
-/** The keys that work on this screen, shown for whichever device was used last. */
+/** The keys that work on this screen, shown for whichever device was used last. A touch screen shows what can be tapped by itself. */
 export function Hints({ items }: { items: [string, string][] }) {
+  if (touch) return null
   return <p className="hints">{items.map(([k, what]) => <span key={k + what}><kbd>{k}</kbd>{what}</span>)}</p>
 }

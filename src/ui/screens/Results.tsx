@@ -25,7 +25,7 @@ function Table() {
   return (
     <div className="screen results" ref={ref} role="dialog" aria-label="Results">
       <header><h2>{me ? PLACE[me.position] ?? `${me.position}th` : 'Results'}</h2>{me && <p>{laps} {laps === 1 ? 'lap' : 'laps'} in <span className="mono">{lapTime(me.totalTime)}</span></p>}</header>
-      <table>
+      <div className="results-table"><table>
         <thead><tr><th /><th>Driver</th><th>Car</th><th className="n">Best lap</th><th className="n">Time</th><th className="n">Gap</th></tr></thead>
         <tbody>
           {rows.map((e) => (
@@ -35,7 +35,7 @@ function Table() {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
       <footer><Button first className="main" onClick={restart}>Race again</Button><Button onClick={endSession}>Main menu</Button></footer>
     </div>
   )

@@ -12,7 +12,7 @@ import { PedView, pedColors } from './PedView'
 import { PedSim, type PedWorld } from './sim'
 import { MAX_PEDS, pedWalkers } from './walkerFeed'
 
-const COUNT: Record<Quality, number> = { low: 60, medium: 90, high: 120, ultra: 128 }
+const COUNT: Record<Quality, number> = { low: 40, medium: 90, high: 120, ultra: 128 }
 const REACH: Record<Quality, number> = { low: 14, medium: 22, high: 32, ultra: 45 }
 const view = { x: 0, z: 0, visible: onScreen }
 

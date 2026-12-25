@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo } from 'react'
 import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
+import { budget } from '@/core/budget'
 import { events } from '@/core/events'
 import { registerSystem } from '@/core/loop'
 import { runtime } from '@/core/runtime'
@@ -19,7 +20,7 @@ import { CrowdReactions, KIND_CHEER } from './reactions'
 const REACH: Record<Quality, [number, number]> = { low: [9, 40], medium: [13, 55], high: [18, 72], ultra: [26, 100] }
 
 const PLANS = new Map<GameMode, CrowdPlan>()
-const planFor = (m: GameMode) => { let p = PLANS.get(m); if (!p) PLANS.set(m, (p = planCrowd(m))); return p }
+const planFor = (m: GameMode) => { let p = PLANS.get(m); if (!p) PLANS.set(m, (p = planCrowd(m, 5, budget().crowd))); return p }
 
 /** Meshes and materials live as long as the component; only the plan underneath is swapped between modes. */
 class CrowdView {

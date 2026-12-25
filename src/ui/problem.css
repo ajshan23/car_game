@@ -1,0 +1,9 @@
+.problem { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 1rem; padding: max(24px, 8vw); background: #0c0e10; color: #f0ede4; font: 450 17px/1.45 "Archivo Variable", system-ui, sans-serif; }
+.problem h1 { margin: 0; font-size: clamp(26px, 5vw, 44px); line-height: 1.1; font-weight: 760; font-stretch: 112%; }
+.problem p { margin: 0; max-width: 34em; color: #d6d6cf; }
+.problem div { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.problem button { min-height: 48px; padding: 0 22px; border: 0; border-radius: 3px; font: inherit; font-weight: 640; background: #2a2f33; color: inherit; cursor: pointer; }
+.problem button:first-child { background: #ffa31f; color: #1a1204; }
+.problem button:focus-visible { outline: 2px solid #ffa31f; outline-offset: 3px; }
+.problem small { color: #a7aba8; font-size: 14px; }
+.menu-note { left: var(--edge); top: 6.2rem; max-width: 27rem; padding: .7rem 1rem; font-size: max(12px, 1rem); line-height: 1.4; background: rgba(15, 18, 20, .93); border-radius: .16rem; color: var(--chalk); }

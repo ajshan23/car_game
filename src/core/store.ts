@@ -11,8 +11,8 @@ export interface GameStore {
   assists: Assists
   cameraMode: CameraMode
   quality: Quality
-  /** 4K textures on 'ultra' and 'high', 2K otherwise */
-  textureRes: '4k' | '2k'
+  /** follows the quality: 4K on 'ultra' and 'high', 2K on 'medium', 1K on 'low' */
+  textureRes: '4k' | '2k' | '1k'
   weather: WeatherPreset
   timeOfDay: number
   dynamicWeather: boolean

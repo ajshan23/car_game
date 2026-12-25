@@ -20,6 +20,16 @@ Read first: `src/core/types.ts` (conventions at the top), `src/core/{events,loop
 - Pure logic goes in plain `.ts` files without three rendering or DOM so vitest can run it headless.
 - Comments explain why, not what. No dead code, no TODO stubs left behind.
 
+## Small machines, touch, PWA
+- `src/core/device.ts` picks the starting quality (touch, memory, cores, GPU) and notices when the browser killed the last run: that run is then lighter.
+- `src/core/budget.ts` decides once, at the first call, what gets *built* (light car models, crowd share, far trees, map sizes, voices). `quality` can change at any
+  time and only steers how it is *drawn*; textures (`4k`/`2k`/`1k`) follow it in place. New content must respect both. `low` is made for phones and 4 GB laptops.
+- `src/core/resolution.ts` caps pixels per frame and adapts to the measured frame time (off in test runs unless `?adapt=1`).
+- Texture data, one-off canvases and world geometry leave page memory after upload (`dropCanvas`, `release` in `world/kit/mesher.ts`). Do not read them back.
+- Touch: `src/input/touch.ts` (plain state read by `InputSystem`) and `src/ui/touch/**`. Styles hang off `data-touch` on `<html>`. `?touch=1` forces it.
+- PWA: `tools/pwa.ts` writes `dist/sw.js` from `tools/sw.js` at build time. Every URL is relative (`asset()` in `core/assets.ts`), so the build runs from any folder.
+- 1K textures come from the 2K files: `node tools/shrink_textures.mjs`. Icons: `node tools/icons.mjs`.
+
 ## Verify your own work
 - `npx tsc --noEmit` (fast): your files must be clean. Ignore errors in other owners' files, they are mid-edit.
 - Benches: create `src/sandbox/<yourname>*.tsx` (default export, use `Stage` from `./Stage`), then

@@ -226,7 +226,8 @@ export class SkyEnvironment {
   private readonly steps: [lod: number, face0: number, face1: number][] = [[-1, 0, 6], [0, 0, 6], [1, 0, 1], [1, 1, 2], [1, 2, 3], [1, 3, 4], [1, 4, 5], [1, 5, 6], [2, 0, 3], [2, 3, 6], [3, 0, 6], [4, 0, 6], [5, 0, 6]]
   private readonly last = new Float32Array(12)
   private readonly now = new Float32Array(12)
-  constructor(private readonly gl: THREE.WebGLRenderer, env: THREE.Mesh) {
+  /** @param every seconds after which the reflections are renewed although nothing asked for it */
+  constructor(private readonly gl: THREE.WebGLRenderer, env: THREE.Mesh, private readonly every = 6) {
     this.scene.add(env)
     this.pmrem = new PMREMGenerator(gl)
     this.target = this.pmrem.fromScene(this.scene, 0, 0.1, 10) as unknown as THREE.WebGLRenderTarget
@@ -254,7 +255,7 @@ export class SkyEnvironment {
       this.timer += dt
       // clouds alone move the reflections too, only far more slowly
       const clouded = Math.abs(shownCover - this.cover) > 0.02
-      if (this.timer > 0.4 && (this.moved() || clouded || this.timer > 6)) { this.step = 0; this.timer = 0; this.cover = shownCover }
+      if (this.timer > 0.4 && (this.moved() || clouded || this.timer > this.every)) { this.step = 0; this.timer = 0; this.cover = shownCover }
       return
     }
     this.run(this.step++)

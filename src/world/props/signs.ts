@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { dropCanvas } from '@/core/assets'
 
 export const SIGN_CELLS = 8
 /** 4 × 4 atlas of road signs, the first eight cells used. */
@@ -20,6 +21,6 @@ export function signAtlas(): THREE.Texture {
     () => { g.fillStyle = '#e9e7e2'; g.fillRect(8, 8, 240, 240); g.fillStyle = '#14509b'; g.fillRect(14, 14, 228, 228); text('P', 128, 138, 190, '#eceae4') },
   ]
   cells.forEach((f, i) => { g.save(); g.translate((i % 4) * q, Math.floor(i / 4) * q); f(); g.restore() })
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 8; t.minFilter = THREE.LinearMipmapLinearFilter
+  const t = dropCanvas(new THREE.CanvasTexture(c)); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 8; t.minFilter = THREE.LinearMipmapLinearFilter
   return t
 }

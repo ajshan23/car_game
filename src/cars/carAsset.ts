@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { loadModel, releaseModel } from '@/core/assets'
+import { asset, loadModel, releaseModel } from '@/core/assets'
+import { budget } from '@/core/budget'
 import type { CarId } from '@/core/types'
 import { C, CLASS_ROWS, CLASSES, LAMPS, P, PART_COUNT, PARTS, WHEEL_TAGS, type PartName } from './parts'
 
@@ -29,6 +30,7 @@ export interface PartInfo {
 export interface Hub { x: number; y: number; z: number; radius: number; width: number; rimRadius: number }
 export interface CarAsset {
   id: CarId
+  /** the same object as `lod1` when only the light model was loaded */
   hero: CarLod
   lod1: CarLod
   parts: PartInfo[]
@@ -252,7 +254,7 @@ function build(id: CarId, heroRoot: THREE.Object3D, lodRoot: THREE.Object3D): Ca
     }
     return row
   }
-  const heroRaw = collect(heroRoot, classOf), lodRaw = collect(lodRoot, classOf)
+  const lodRaw = collect(lodRoot, classOf), heroRaw = heroRoot === lodRoot ? lodRaw : collect(heroRoot, classOf)
   const parts: PartInfo[] = PARTS.map(() => ({ present: false, origin: new THREE.Vector3(), min: new THREE.Vector3(1e9, 1e9, 1e9), max: new THREE.Vector3(-1e9, -1e9, -1e9), parent: 0 }))
   const v = new THREE.Vector3(), min = new THREE.Vector3(1e9, 1e9, 1e9), max = new THREE.Vector3(-1e9, -1e9, -1e9)
   for (const r of heroRaw) {
@@ -326,11 +328,12 @@ function build(id: CarId, heroRoot: THREE.Object3D, lodRoot: THREE.Object3D): Ca
     const o = merge(all.filter((r) => !isGlassClass(r.cls))), g = merge(all.filter((r) => isGlassClass(r.cls)))
     return { opaque: o.geometry, glass: g.geometry, opaqueParts: o.parts, glassParts: g.parts, opaqueVerts: o.verts, glassVerts: g.verts }
   }
+  const light = lodOf(lodRaw, 8, 24)
   const rimRow = C.Rim * 4, blur = C.RimBlur * 4
   tableA.set(tableA.subarray(rimRow, rimRow + 4), blur)
 
   return {
-    id, hero: lodOf(heroRaw, 26, 48), lod1: lodOf(lodRaw, 8, 24), parts, hubs, min, max, tableA, tableB,
+    id, hero: heroRoot === lodRoot ? light : lodOf(heroRaw, 26, 48), lod1: light, parts, hubs, min, max, tableA, tableB,
     exhausts: ['Exhaust_L', 'Exhaust_R'].map(locate).filter((p): p is THREE.Vector3 => !!p),
     mirrors: findMirrors(heroRaw, h),
     glare: parts.map((q, i) => (q.present && LIT.has(PARTS[i]) ? glarePoints(heroRaw, i, PARTS[i].includes('Head') || PARTS[i].includes('_F') ? 1 : -1) : [])),
@@ -423,8 +426,8 @@ const ready = new Map<CarId, CarAsset>()
 export function loadCar(id: CarId): Promise<CarAsset> {
   let p = cache.get(id)
   if (!p) {
-    const files = [`/models/${id}.glb`, `/models/${id}_lod1.glb`]
-    p = Promise.all(files.map(loadModel)).then(([a, b]) => { const asset = build(id, a.scene, b.scene); files.forEach(releaseModel); ready.set(id, asset); return asset })
+    const light = asset(`models/${id}_lod1.glb`), files = budget().lightCars ? [light] : [asset(`models/${id}.glb`), light]
+    p = Promise.all(files.map(loadModel)).then(([a, b = a]) => { const car = build(id, a.scene, b.scene); files.forEach(releaseModel); ready.set(id, car); return car })
     cache.set(id, p)
   }
   return p

@@ -4,11 +4,13 @@ import { cinema } from '@/cinematic/cinema'
 import { BACKDROP, BACKDROP_STILL, INTRO, INTRO_STILL, type Cue } from '@/cinematic/shots'
 import { clearStage, cueHeadlights, cueEngine, cueRev, heroCar, lapCar, stageHero, stageLapper } from '@/cinematic/stage'
 import { events } from '@/core/events'
+import { device } from '@/core/device'
 import { clock } from '@/core/loop'
 import { runtime } from '@/core/runtime'
 import { useGame } from '@/core/store'
 import type { GameMode } from '@/core/types'
 import { physics } from '@/physics/index'
+import { immerse } from '@/pwa'
 import { setWeather } from '@/sky/weather'
 import { CIRCUIT_LENGTH } from '@/world/layout'
 import { flags } from './flags'
@@ -67,6 +69,7 @@ export function openGarage() { through(() => { cinema.stop(); useGame.getState()
 export function leaveGarage() { through(() => enterMenu()) }
 
 export function startSession(mode: GameMode) {
+  if (device.touch) immerse()
   through(() => begin(mode))
 }
 function begin(mode: GameMode) {

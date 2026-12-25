@@ -1,5 +1,7 @@
 /** Two top-down height maps: the bare ground, tabulated from the layout, and whatever shelters it, photographed from above. */
 import * as THREE from 'three'
+import { clock } from '@/core/loop'
+import { useGame } from '@/core/store'
 import { LAKE, SEA_LEVEL, SEA_Z, surfaceHeight } from '@/world/layout'
 
 const N = 384, HALF = 512
@@ -31,12 +33,13 @@ export class Ground {
   private row = 0
   private age = 0
   private geometries = -1
-  constructor() {
+  private done = false
+  constructor(size: number) {
     this.map = new THREE.DataTexture(this.data, N, N, THREE.RedFormat, THREE.HalfFloatType)
     this.map.minFilter = this.map.magFilter = THREE.LinearFilter
     this.map.needsUpdate = true
-    this.rt = new THREE.WebGLRenderTarget(1536, 1536, { depthBuffer: true })
-    this.rt.depthTexture = new THREE.DepthTexture(1536, 1536, THREE.UnsignedIntType)
+    this.rt = new THREE.WebGLRenderTarget(size, size, { depthBuffer: true })
+    this.rt.depthTexture = new THREE.DepthTexture(size, size, THREE.UnsignedIntType)
     this.cam.position.set(0, TOP, 0); this.cam.rotation.set(-Math.PI / 2, 0, 0); this.cam.updateMatrixWorld()
     groundUniforms.uGroundMap.value = this.map; groundUniforms.uShelter.value = this.rt.depthTexture
   }
@@ -52,8 +55,10 @@ export class Ground {
       if (this.row === N) this.map.needsUpdate = true
     }
     this.age += dt
-    if (!raining || this.age < 1 || gl.info.memory.geometries === this.geometries) return
+    if (!raining || this.done || this.age < 1 || gl.info.memory.geometries === this.geometries) return
     this.geometries = gl.info.memory.geometries; this.age = 0
+    // whatever keeps the rain off stands still: one look after everything has loaded is enough
+    this.done = useGame.getState().progress >= 1 && clock.time > 20
     const { overrideMaterial } = scene, auto = gl.shadowMap.autoUpdate
     scene.overrideMaterial = this.material; gl.shadowMap.autoUpdate = false
     gl.setRenderTarget(this.rt); gl.clear(); gl.render(scene, this.cam); gl.setRenderTarget(null)

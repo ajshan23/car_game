@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { dropCanvas } from '@/core/assets'
 import { mulberry32 } from '@/core/rng'
 
 const wrap = (i: number, n: number) => ((i % n) + n) % n
@@ -55,7 +56,7 @@ export function plateTexture(id: string): THREE.Texture {
   x.fillStyle = '#eceee8'; x.fillRect(0, 0, 512, 128); x.strokeStyle = '#16181a'; x.lineWidth = 6; x.strokeRect(6, 6, 500, 116)
   x.fillStyle = '#0d4f8b'; x.fillRect(9, 9, 46, 110); x.fillStyle = '#fff'; x.font = '700 26px Archivo Variable, Arial'; x.textAlign = 'center'; x.fillText('AC', 32, 106)
   x.fillStyle = '#111416'; x.font = '700 92px "B612 Mono", Menlo, monospace'; x.textBaseline = 'middle'; x.fillText(text, 284, 70, 430)
-  t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8
+  t = dropCanvas(new THREE.CanvasTexture(c)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8
   plates.set(slot, t)
   return t
 }

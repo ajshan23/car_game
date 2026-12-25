@@ -1,10 +1,11 @@
 import * as THREE from 'three'
+import { budget } from '@/core/budget'
 import { registerSystem } from '@/core/loop'
 import { useGame } from '@/core/store'
 import { createCity } from './city/index'
 import { createGrass } from './grass'
 import { createGround } from './ground/index'
-import { setDetail, updateFrustum } from './kit/lod'
+import { setDetail, setPace, updateFrustum } from './kit/lod'
 import { createProps } from './props/index'
 import { createReflection } from './reflection'
 import { createBarriers } from './structures/barriers'
@@ -28,13 +29,13 @@ export function createWorld(ctx: WorldContext): { dispose(): void } {
   const mirror = createReflection(ctx.gl, ctx.scene, ctx.camera, hidden)
   const steps = [
     () => hidden.push(add(createGround()).group), () => add(createCity()), () => hidden.push(...add(createProps()).small), () => add(createTrees(ctx.gl)),
-    () => { add(createBarriers()); add(createStands()) }, () => add(createRaceday()), () => add(createCivic()), () => hidden.push(add(createWater()).group, add(createGrass()).group),
+    () => { add(createBarriers()); add(createStands()) }, () => add(createRaceday()), () => add(createCivic()), () => { hidden.push(add(createWater()).group); if (budget().grass) hidden.push(add(createGrass()).group) },
   ]
   let next = 0, frame = 0
   const build = () => { steps[next++](); if (next < steps.length) frame = requestAnimationFrame(build) }
   build()
   const off = registerSystem('world', (dt, t) => {
-    updateFrustum(ctx.camera); setDetail(DETAIL[useGame.getState().quality])
+    updateFrustum(ctx.camera); setDetail(DETAIL[useGame.getState().quality]); setPace(useGame.getState().quality === 'low' ? 2 : 1)
     for (let i = 0; i < parts.length; i++) parts[i].update?.(ctx.camera.position, dt, t)
     mirror.update(dt)
   })

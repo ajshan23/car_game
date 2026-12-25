@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react'
+import { touch } from '@/core/device'
+import { budget } from '@/core/budget'
 import { events } from '@/core/events'
 import { clock, registerSystem } from '@/core/loop'
 import { runtime } from '@/core/runtime'
@@ -16,6 +18,8 @@ import { Quaternion, Vector3 } from 'three'
 
 const DISTRICT: Record<District, string> = { downtown: 'Downtown', residential: 'Westside', waterfront: 'Harbour front', park: 'The parkway', oldtown: 'Old town' }
 const ROWS = 8
+/** rows of the driver list left on a phone: whoever is ahead, the player, whoever is behind */
+const NEAR = 3
 
 /** Writes to the DOM only when the text really changed. */
 class Text {
@@ -44,28 +48,35 @@ function attach(root: HTMLElement) {
   const place = t('place'), when = t('when')
   const wear = (['engine', 'gearbox', 'radiator', 'steering', 'aero'] as const).map((k) => ({ k, li: $(`w-${k}`), text: t(`w-${k}-v`) }))
   const tach = cv('tach'), traces = cv('traces'), gm = cv('gmeter'), map = cv('map'), car = cv('car')
-  let slow = 0, wasBody = 1
+  let slow = 0, wasBody = 1, frame = 0
 
+  // the light car models have no instruments of their own, and on a phone nobody could read them
+  const noDials = touch || budget().lightCars
   const pct = (n: number) => `${n}%`
   return (dt: number) => {
     const { phase, mode, units, cameraMode } = useGame.getState(), race = runtime.race, racing = mode === 'race'
-    flag(root, 'phase', phase); flag(root, 'mode', mode); flag(root, 'view', cameraMode)
+    flag(root, 'phase', phase); flag(root, 'mode', mode); flag(root, 'view', noDials && cameraMode === 'cockpit' ? 'hood' : cameraMode)
     // Start lights: one more lamp for each count, all out to go.
     flag(lamps, 'n', race.countdown > 0 ? String(4 - race.countdown) : race.countdown === 0 && phase === 'racing' ? 'go' : '0')
     const v = runtime.player
     if (!v || phase === 'finished' || phase === 'grid') { if (phase !== 'racing') { msg.set(''); return } if (!v) return }
 
     const state = shiftState(v)
-    if (cameraMode !== 'cockpit') drawTach(surface(tach), v, dt, clock.real)
+    // the car's own cluster is too small to read on a phone
+    if (noDials || cameraMode !== 'cockpit') drawTach(surface(tach), v, dt, clock.real)
     gear.num(v.gear, gearName); flag(gearEl, 'shift', String(state)); flag(gearEl, 'busy', v.shifting > 0 ? '1' : '0')
     speed.num(Math.round(speedIn(v.speed, units))); unit.set(speedUnit(units))
     flag(boostEl, 'on', v.spec.engine.turboLag > 0 ? '1' : '0')
     const p = shiftPrompt(v, state === 2, dt)
-    prompt.set(p > 0 ? 'Shift up' : p < 0 ? 'Shift down' : ''); flag(promptEl, 'on', p ? '1' : '0')
-    drawTraces(surface(traces), v, dt)
-    drawG(surface(gm), v, dt); g.num(Math.round(totalG() * 10), tenth)
+    // on glass the shift button itself lights up, and the driver's own diagrams make room for the pedals
+    if (touch) flag(root, 'ask', String(p))
+    else {
+      prompt.set(p > 0 ? 'Shift up' : p < 0 ? 'Shift down' : ''); flag(promptEl, 'on', p ? '1' : '0')
+      drawTraces(surface(traces), v, dt)
+      drawG(surface(gm), v, dt); g.num(Math.round(totalG() * 10), tenth)
+    }
     flag(abs, 'on', v.absActive ? '1' : v.assists.abs ? '0' : 'off'); flag(tc, 'on', v.tcActive ? '1' : v.assists.tc ? '0' : 'off')
-    if (racing) drawCircuitMap(surface(map)); else drawCityMap(surface(map))
+    if (!touch || frame++ % 3 === 0) { if (racing) drawCircuitMap(surface(map)); else drawCityMap(surface(map)) }
 
     if (racing && phase === 'racing') {
       const me = entryOf(v.id)
@@ -83,7 +94,9 @@ function attach(root: HTMLElement) {
     slow -= clock.paused ? 0 : dt
     if (slow > 0) return
     slow = 0.12
-    drawDamage(surface(car), v)
+    const whole = touch && unhurt(v)
+    if (touch) flag(root, 'hurt', whole ? '0' : '1')
+    if (!whole) drawDamage(surface(car), v)
     for (const w of wear) { const h = Math.round(v.damage[w.k] * 100); flag(w.li, 'on', h < 97 ? (h < 45 ? '2' : '1') : '0'); w.text.num(h, pct) }
     if (v.damage.body > wasBody) zones.fill(0)
     wasBody = v.damage.body
@@ -92,9 +105,11 @@ function attach(root: HTMLElement) {
       if (me) {
         last.num(me.lastLap, lapTime); best.num(me.bestLap, lapTime)
         for (let i = 0; i < 3; i++) { sect[i].text.num(Math.round(timing.sectors[i] * 10), sectorText); flag(sect[i].el, 'mark', race.sector === i && timing.sectors[i] === 0 ? 'now' : timing.marks[i]) }
+        const from = Math.max(0, Math.min(race.entries.indexOf(me) - 1, race.entries.length - NEAR))
         for (let i = 0; i < ROWS; i++) {
           const e = race.entries[i], r = tower[i]
           flag(r.li, 'who', !e ? 'none' : e === me ? 'me' : 'rival')
+          if (touch) flag(r.li, 'near', i >= from && i < from + NEAR ? '1' : '0')
           if (!e) continue
           r.pos.num(i + 1); r.name.set(e.name)
           r.gap.set(e === me ? '' : race.time < 3 ? '' : signed(e.gap - me.gap, 1))
@@ -108,6 +123,7 @@ function attach(root: HTMLElement) {
     msg.set(shown?.text ?? ''); flag(msgEl, 'tone', shown?.tone ?? 'none')
   }
 }
+const unhurt = ({ damage: d }: VehicleState) => d.body > 0.97 && d.engine > 0.97 && d.steering > 0.97 && d.detached.length === 0 && !d.blown.includes(true) && !d.wheelOff.includes(true) && !zones.some((z) => z > 0.04)
 const WRONG = { text: 'Wrong way', tone: 'stop' as Tone }
 const tenth = (n: number) => (n / 10).toFixed(1)
 const fromTenths = (n: number) => runningTime(n / 10 + 0.001)
@@ -134,6 +150,11 @@ export function Hud() {
       events.on('race:lap', (e) => { if (isMe(e) && e.best && e.lap > 1) say(`Best lap ${lapTime(e.time)}`, 'good', 4) }),
       events.on('race:falsestart', (e) => { if (isMe(e)) say(`False start. ${e.penalty} seconds added`, 'stop', 4) }),
       events.on('stall', (e) => { if (isMe(e)) say(me()?.transmission === 'manual' ? 'Stalled. Press the clutch, then accelerate' : 'Stalled. Accelerate to restart', 'warn', 4) }),
+      events.on('shift', (e) => {
+        const v = me()
+        if (!v || !isMe(e) || !e.missed || v.transmission === 'manual' || e.to >= e.from) return
+        say(e.to < 0 ? 'Stop before you reverse' : `Too fast for ${gearName(e.to)}. Brake first`, 'warn', 1.8)
+      }),
       events.on('grind', (e) => { if (isMe(e)) say('Press the clutch before you change gear', 'warn', 2.5) }),
     ]
     return () => offs.forEach((off) => off())

@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { budget } from '@/core/budget'
 import { events } from '@/core/events'
 import { registerSystem } from '@/core/loop'
 import { runtime } from '@/core/runtime'
@@ -24,7 +25,7 @@ export function TrafficSystem() {
         const p = runtime.player
         view.x = p ? p.position.x : runtime.camera.position.x
         view.z = p ? p.position.z : runtime.camera.position.z
-        sim.update(dt, time, g.trafficDensity * MAX_TRAFFIC, view, p, pedWalkers, runtime.env.wetness)
+        sim.update(dt, time, g.trafficDensity * MAX_TRAFFIC * budget().traffic, view, p, pedWalkers, runtime.env.wetness)
         if ((lightsT -= dt) <= 0) {
           lightsT = 1
           const e = runtime.env

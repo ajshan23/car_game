@@ -19,7 +19,8 @@ function fieldMap(): THREE.DataTexture {
     d[o + 1] = Math.max(-9, Math.min(9, r - 1.9, pathDist(x, z) - 0.25, lake, (0.5 - cityMask(x, z)) * 22, nearStand(x, z, 0) ? -4 : 9))
     d[o + 2] = Math.max(1 - smoothstep(4, 8, r), z < -100 ? 1 - smoothstep(1.35, 1.7, Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz)) : 0)
   }
-  const t = new THREE.DataTexture(d, N, N, THREE.RGBAFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true
+  // half floats: phones do not filter full ones, and a centimetre is all the blades need
+  const half = Uint16Array.from(d, THREE.DataUtils.toHalfFloat), t = new THREE.DataTexture(half, N, N, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true
   return t
 }
 /** A tuft of blades, each a tapering strip. position.xz = root offset, y = 0..1 along the blade; aBlade = side, lean x, lean z, tone. */

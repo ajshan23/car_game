@@ -1,6 +1,11 @@
 import * as THREE from 'three'
 
 /** Growable indexed mesh with metre-scaled uvs, vertex colour and one free float per vertex. Everything static is merged through this. */
+/** Once drawn, the graphics card has its own copy, and nobody reads the one in the page again. */
+export function release(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  if (typeof document !== 'undefined') for (const a of [...Object.values(g.attributes), g.index]) (a as THREE.BufferAttribute | null)?.onUpload(function (this: THREE.BufferAttribute) { (this as { array: unknown }).array = null })
+  return g
+}
 export class Mesher {
   private p = new Float32Array(3 << 12); private n = new Float32Array(3 << 12); private t = new Float32Array(2 << 12); private c = new Uint8Array(4 << 12)
   private idx = new Uint32Array(6 << 12)
@@ -93,6 +98,6 @@ export class Mesher {
     g.setAttribute('color', new THREE.BufferAttribute(this.c.slice(0, this.verts * 4), 4, true))
     g.setIndex(new THREE.BufferAttribute(this.verts < 65536 ? new Uint16Array(this.idx.subarray(0, this.count)) : this.idx.slice(0, this.count), 1))
     g.computeBoundingSphere(); g.computeBoundingBox()
-    return g
+    return release(g)
   }
 }

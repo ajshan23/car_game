@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { budget } from '@/core/budget'
 import { mulberry32, smoothstep } from '@/core/rng'
 import { SEA_Z, roadSDF, surfaceHeight } from '../layout'
 import { TREES, fbm2, type TreeKind } from '../plan/trees'
@@ -67,7 +68,7 @@ diffuseColor.a = sampledDiffuseColor.a;
 
 /** Photograph every variant from eight sides: colour + coverage and view-space normals. */
 function bakeImpostors(gl: THREE.WebGLRenderer, models: { kind: TreeKind; bark: THREE.BufferGeometry; leaf: THREE.BufferGeometry }[]) {
-  const C = 256, W = C * VIEWS, H = C * models.length, opt = { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 }
+  const C = budget().treeCell, W = C * VIEWS, H = C * models.length, opt = { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 }
   const albedo = new THREE.WebGLRenderTarget(W, H, { ...opt, colorSpace: THREE.NoColorSpace }), normals = new THREE.WebGLRenderTarget(W, H, opt)
   const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(), map = leafTexture()
   const flat = (normal: boolean, leaf: boolean) => new THREE.ShaderMaterial({
@@ -81,6 +82,8 @@ gl_FragColor = vec4(${normal ? 'normalize(vN) * .5 + .5' : 'c'}, 1.); }`,
   const old = gl.getRenderTarget(), oldClear = gl.getClearColor(new THREE.Color()), oldA = gl.getClearAlpha(), auto = gl.autoClear
   gl.autoClear = false
   ;[albedo, normals].forEach((rt, n) => {
+    // one set of mip levels at the end instead of one after each of the 64 pictures
+    rt.texture.generateMipmaps = false
     gl.setRenderTarget(rt); if (n) gl.setClearColor(new THREE.Color(0.5, 0.5, 1), 0); else gl.setClearColor(new THREE.Color(0.2, 0.26, 0.13), 0)
     gl.clear()
     models.forEach((m, row) => {
@@ -88,6 +91,7 @@ gl_FragColor = vec4(${normal ? 'normalize(vN) * .5 + .5' : 'c'}, 1.); }`,
       scene.clear(); scene.add(new THREE.Mesh(m.bark, mats[n][0]), new THREE.Mesh(m.leaf, mats[n][1]))
       for (let v = 0; v < VIEWS; v++) { const a = (v / VIEWS) * Math.PI * 2; cam.position.set(Math.sin(a) * 30, half - 0.1, Math.cos(a) * 30); cam.lookAt(0, half - 0.1, 0); rt.viewport.set(v * C, row * C, C, C); gl.setRenderTarget(rt); gl.render(scene, cam) }
     })
+    rt.texture.generateMipmaps = true; scene.clear(); gl.setRenderTarget(rt); gl.render(scene, cam)
   })
   gl.setRenderTarget(old); gl.setClearColor(oldClear, oldA); gl.autoClear = auto
   for (const p of mats) for (const m of p) m.dispose()
@@ -116,7 +120,7 @@ vRight = rt_; vToCam = toC; vCopy = at_;`,
 /** Woods beyond the fence, only ever seen from a distance. */
 function outskirts(): { x: number; z: number; kind: TreeKind; scale: number }[] {
   const out: { x: number; z: number; kind: TreeKind; scale: number }[] = [], r = mulberry32(606)
-  for (let i = 0; i < 26000 && out.length < 5200; i++) {
+  for (let i = 0; i < 26000 && out.length < budget().farTrees; i++) {
     const x = (r() * 2 - 1) * 1150, z = -1150 + r() * 1590, d = Math.max(Math.abs(x) - 500, -500 - z)
     if (d < 2 || z > SEA_Z - 20 || (x > 500 && z > -110)) continue
     const g = fbm2(x / 85, z / 85); if (r() > smoothstep(0.42, 0.56, g + 0.12 * Math.exp(-d / 60)) * (1 - 0.72 * smoothstep(80, 640, d))) continue

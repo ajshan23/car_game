@@ -1,3 +1,4 @@
+import { budget } from '@/core/budget'
 import { clamp, damp, lerp, smoothstep } from '@/core/rng'
 import { runtime } from '@/core/runtime'
 import { useGame } from '@/core/store'
@@ -194,7 +195,7 @@ export class RivalVoice extends CarVoice {
   private fresh = true
   constructor(g: Graph, seed: number) {
     super(g, seed)
-    this.at = new Placed(g, 'HRTF', g.outside.engine)
+    this.at = new Placed(g, budget().voices < 5 ? 'equalpower' : 'HRTF', g.outside.engine)
     const f = g.lowpass(18000, this.at.node); f.channelCount = 1; f.channelCountMode = 'explicit'
     const ex = g.gain(0, f), fr = g.gain(0, f), rd = g.gain(0, f)
     this.engine.connect(ex, 0); this.engine.connect(fr, 1); this.engine.connect(fr, 2); this.tyres.connect(rd, 0); this.tyres.connect(rd, 1)

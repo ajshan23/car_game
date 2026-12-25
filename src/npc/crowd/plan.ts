@@ -19,12 +19,14 @@ export interface Riser { x: number; y: number; z: number; yaw: number; length: n
 const DECK = 0.95, STEP = 0.3, ROW = 0.72
 export interface CrowdPlan { risers: Riser[]; count: number; data: Float32Array; variant: Uint8Array; chunks: Chunk[]; sites: Site[] }
 
-export function planCrowd(mode: GameMode, seed = 5): CrowdPlan {
-  const rnd = mulberry32(seed)
+/** `share` thins the audience out evenly, for machines that cannot draw all of it. */
+export function planCrowd(mode: GameMode, seed = 5, share = 1): CrowdPlan {
+  const rnd = mulberry32(seed), thin = mulberry32(seed + 77)
   const pick = <T,>(a: readonly T[]) => a[(rnd() * a.length) | 0]
   const rows: number[] = [], variant: number[] = [], chunks: Chunk[] = [], sites: Site[] = [], risers: Riser[] = []
   let count = 0
   const person = (x: number, y: number, z: number, yaw: number, seated: boolean, team: number, cover: 'open' | 'edge' | 'roof' = 'open') => {
+    if (share < 1 && thin() > share) return
     const v = (rnd() * 6) | 0, fan = rnd() < 0.27, r = rnd(), wet = rnd()
     let flags = seated ? FLAG_SEATED : 0
     if (r < 0.045) flags |= FLAG_FLAG; else if (r < 0.2) flags |= FLAG_PHONE

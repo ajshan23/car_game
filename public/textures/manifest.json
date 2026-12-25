@@ -1,0 +1,82 @@
+{
+ "asphalt": {
+  "metres": 4,
+  "albedo": "#5f5e5d",
+  "roughness": 0.81
+ },
+ "bark": {
+  "metres": 1.5,
+  "albedo": "#645b4e",
+  "roughness": 0.9
+ },
+ "brick": {
+  "metres": 3,
+  "albedo": "#8a6556",
+  "roughness": 0.841
+ },
+ "concrete": {
+  "metres": 4,
+  "albedo": "#a7a39c",
+  "roughness": 0.801
+ },
+ "facade_glass": {
+  "metres": 14,
+  "albedo": "#6a767c",
+  "roughness": 0.106,
+  "emissive": true
+ },
+ "facade_office": {
+  "metres": 14,
+  "albedo": "#949086",
+  "roughness": 0.521,
+  "emissive": true
+ },
+ "facade_resi": {
+  "metres": 13,
+  "albedo": "#ab9f8b",
+  "roughness": 0.679,
+  "emissive": true
+ },
+ "facade_shop": {
+  "metres": 14,
+  "albedo": "#867e73",
+  "roughness": 0.442,
+  "emissive": true,
+  "metresV": 4.5
+ },
+ "grass": {
+  "metres": 4,
+  "albedo": "#656e3e",
+  "roughness": 0.661
+ },
+ "gravel": {
+  "metres": 3,
+  "albedo": "#8a847b",
+  "roughness": 0.863
+ },
+ "metal_panel": {
+  "metres": 4,
+  "albedo": "#a0a3a5",
+  "roughness": 0.434
+ },
+ "roof": {
+  "metres": 6,
+  "albedo": "#585757",
+  "roughness": 0.877
+ },
+ "sidewalk": {
+  "metres": 4,
+  "albedo": "#96928a",
+  "roughness": 0.838
+ },
+ "stone": {
+  "metres": 3,
+  "albedo": "#ada18d",
+  "roughness": 0.86
+ },
+ "stucco": {
+  "metres": 4,
+  "albedo": "#d1c8b6",
+  "roughness": 0.9
+ }
+}

@@ -99,7 +99,8 @@ export function createGround(): Ground {
   const group = new THREE.Group(); group.name = 'ground'
   const atlas = paintAtlas(), mats = groundMaterials(atlas), data = buildGround()
   const add = (g: THREE.BufferGeometry, m: THREE.Material, name: string, order = 0) => { const o = new THREE.Mesh(g, m); o.name = name; o.receiveShadow = true; o.matrixAutoUpdate = false; o.renderOrder = order; group.add(o); return o }
-  for (const c of data.chunks) if (c.region !== 'kerb') add(geometry(c.pos, c.nrm, c.index, { aDist: c.dist }), mats[c.region], c.region)
+  // the last of the solid things: many phones shade whatever they draw, seen or not, and most of a street is behind something
+  for (const c of data.chunks) if (c.region !== 'kerb') add(geometry(c.pos, c.nrm, c.index, { aDist: c.dist }), mats[c.region], c.region, 10)
   for (const g of kerbs(data)) add(g, mats.kerb, 'kerb')
   for (const g of buildPaint()) add(g, mats.paint, 'paint', 1)
   add(rumble(), mats.rumble, 'rumble')

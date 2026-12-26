@@ -44,7 +44,7 @@ function attach(root: HTMLElement) {
   let slow = 0, wasBody = 1, frame = 0
 
   // the light car models have no instruments of their own, and on a phone nobody could read them
-  const noDials = touch || budget().lightCars
+  const noDials = touch || budget().cars === 'light'
   const pct = (n: number) => `${n}%`
   return (dt: number) => {
     const { phase, mode, units, cameraMode } = useGame.getState(), race = runtime.race, racing = mode === 'race', highway = mode === 'highway'

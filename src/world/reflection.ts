@@ -9,6 +9,7 @@ import * as THREE from 'three'
 import { damp, smoothstep } from '@/core/rng'
 import { runtime } from '@/core/runtime'
 import { useGame } from '@/core/store'
+import { tier } from '@/core/tier'
 import { highwayAt, highwayGrade, highwayHere, highwayPoint, highwayY, onHighway } from './highway/layout'
 import { LAKE, SEA_LEVEL, SEA_Z, arena, terrainHeight } from './layout'
 import { reflectionUniforms as U } from './kit/shader'
@@ -16,7 +17,6 @@ import { reflectionUniforms as U } from './kit/shader'
 /** The mirrored plane: unit normal, and its product with any point of the plane. */
 export const mirrorPlane = { value: new THREE.Vector4(0, 1, 0, 0) }
 
-const WIDTH = { low: 0, medium: 480, high: 800, ultra: 1120 }
 
 export function createReflection(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, hidden: THREE.Object3D[]) {
   const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter })
@@ -51,7 +51,7 @@ export function createReflection(gl: THREE.WebGLRenderer, scene: THREE.Scene, ca
       camera.getWorldDirection(fwd)
       // the two maps share nothing, least of all a picture fading from one into the other
       if (arena.highway !== way) { way = arena.highway; U.uReflOn.value = 0; n.set(0, 1, 0); level = 0 }
-      const w = WIDTH[useGame.getState().quality]
+      const w = tier(useGame.getState().quality).mirror
       gl.getDrawingBufferSize(size); U.uViewport.value.copy(size)
       const want = w ? (way ? chooseWay() : choose(dt)) : 0
       U.uReflOn.value = Math.abs(want - U.uReflOn.value) < 0.01 ? want : damp(U.uReflOn.value, want, 5, Math.max(dt, 0.004))

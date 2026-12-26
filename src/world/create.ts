@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { budget } from '@/core/budget'
 import { registerSystem } from '@/core/loop'
 import { useGame } from '@/core/store'
+import { tier } from '@/core/tier'
 import type { Phase } from '@/core/types'
 import { createCity } from './city/index'
 import { createGrass } from './grass'
@@ -24,7 +25,6 @@ export interface WorldContext { gl: THREE.WebGLRenderer; scene: THREE.Scene; cam
 export interface Part { group: THREE.Object3D; update?(camera: THREE.Vector3, dt: number, time: number): void; dispose(): void }
 
 const DRIVING: ReadonlySet<Phase> = new Set<Phase>(['roaming', 'finished'])
-const DETAIL = { low: 0.55, medium: 0.8, high: 1, ultra: 1.4 }
 
 /** From one side of the ring the mountains behind the other are further away than the city's picture reaches. */
 const HIGHWAY_FAR = 6200
@@ -61,7 +61,7 @@ export function createWorld(ctx: WorldContext): { dispose(): void } {
     if (arena.highway) { if (!way) enter() } else if (way) { const g = useGame.getState(); if (g.mode !== 'highway' || !DRIVING.has(g.phase)) leave() }
   }, -60)
   const off = registerSystem('world', (dt, t) => {
-    updateFrustum(ctx.camera); setDetail(DETAIL[useGame.getState().quality]); setPace(useGame.getState().quality === 'low' ? 2 : 1)
+    updateFrustum(ctx.camera); setDetail(tier(useGame.getState().quality).finesse); setPace(useGame.getState().quality === 'low' ? 2 : 1)
     if (way) { way.update!(ctx.camera.position, dt, t); scenery.complete = way.complete() }
     else for (let i = 0; i < parts.length; i++) parts[i].update?.(ctx.camera.position, dt, t)
     mirror.update(dt)

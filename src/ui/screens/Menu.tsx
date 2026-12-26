@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { SUPERCARS } from '@/cars/specs'
-import { device } from '@/core/device'
+import { device, promotionShown } from '@/core/device'
 import { runtime } from '@/core/runtime'
 import { useGame } from '@/core/store'
 import { install, useInstall } from '@/pwa'
@@ -8,6 +8,7 @@ import { CIRCUIT_LENGTH } from '@/world/layout'
 import { Button, Hints } from '../controls'
 import { openGarage, startSession, useUi } from '../flow'
 import { useLayer } from '../nav'
+import { raised } from '../settings'
 import { QUALITY, TRANSMISSION, WEATHER_NAME } from '../words'
 import { clockTime, thousands } from '../format'
 
@@ -16,6 +17,8 @@ let left = 0
 
 export function Menu() {
   const ref = useLayer(), g = useGame(), pad = useUi((s) => s.pad), car = SUPERCARS[g.carId], { best } = runtime.highway
+  const [news] = useState(raised)
+  useEffect(() => { if (news) promotionShown() }, [news])
   const [chosen, setAt] = useState(left), how = useInstall((s) => s.how)
   const items = [
     { name: 'Race', what: `${g.laps} ${g.laps === 1 ? 'lap' : 'laps'} of the ${(CIRCUIT_LENGTH / 1000).toFixed(1)} km circuit against ${g.rivals} ${g.rivals === 1 ? 'rival' : 'rivals'}.`, go: () => startSession('race') },
@@ -39,6 +42,7 @@ export function Menu() {
       </nav>
       <p id="menu-what" className="menu-what">{items[at].what}</p>
       {device.killed && <p className="menu-note">The browser stopped the game last time, probably for lack of memory. The picture is now set to {QUALITY.find((x) => x.value === g.quality)!.label}.</p>}
+      {news && <p className="menu-note">Your phone runs the game easily, so the picture is now set to Medium. You can change it in Settings.</p>}
       <p className="menu-sky mono">{clockTime(g.timeOfDay)}<span>{WEATHER_NAME[g.weather]}</span></p>
       <Hints items={pad ? [['D-pad', 'Choose'], ['A', 'Select']] : [['↑ ↓', 'Choose'], ['Enter', 'Select']]} />
     </div>

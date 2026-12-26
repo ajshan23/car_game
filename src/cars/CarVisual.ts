@@ -51,6 +51,8 @@ export function disposeOwn(g: THREE.BufferGeometry, owner: THREE.BufferGeometry)
 export class CarVisual {
   readonly group = new THREE.Group()
   readonly opaque: THREE.SkinnedMesh
+  /** The light model on layer 1, where only the sun looks: nobody can tell from its shadow how detailed a car is. */
+  readonly caster: THREE.SkinnedMesh
   readonly glass: THREE.SkinnedMesh
   readonly skeleton = new PartSkeleton()
   readonly uniforms: CarUniforms
@@ -76,7 +78,8 @@ export class CarVisual {
       this.group.add(s)
       return s
     }
-    this.opaque = mesh(asset.hero.opaque, this.materials.opaque); this.opaque.castShadow = this.opaque.receiveShadow = true
+    this.opaque = mesh(asset.hero.opaque, this.materials.opaque); this.opaque.receiveShadow = true
+    this.caster = mesh(asset.lod1.opaque, this.materials.opaque); this.caster.castShadow = true; this.caster.layers.set(1)
     this.glass = mesh(asset.hero.glass, this.materials.glass); this.glass.renderOrder = 2
     this.resetParts()
     this.update()
@@ -85,7 +88,7 @@ export class CarVisual {
   setPaint(css: string) { setPaint(this.uniforms, css) }
 
   setLod(l: 'hero' | 'lod1') { if (l !== this.lod && this.asset.hero !== this.asset.lod1) { this.lod = l; this.applyGeometry() } }
-  applyGeometry() { const g = this.geo[this.lod]; this.opaque.geometry = g.opaque; this.glass.geometry = g.glass }
+  applyGeometry() { const g = this.geo[this.lod]; this.opaque.geometry = g.opaque; this.glass.geometry = g.glass; this.caster.geometry = this.geo.lod1.opaque }
 
   resetParts() {
     this.motion.fill(0); this.hidden.fill(0)

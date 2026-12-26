@@ -2,9 +2,11 @@ import { useThree } from '@react-three/fiber'
 import { useEffect } from 'react'
 import * as THREE from 'three'
 import { damp } from '@/core/rng'
+import { touch } from '@/core/device'
 import { clock, registerSystem } from '@/core/loop'
 import { runtime } from '@/core/runtime'
 import { useGame } from '@/core/store'
+import { tier } from '@/core/tier'
 import type { VehicleState } from '@/core/types'
 import { CARS, SUPERCAR_IDS, TRAFFIC_IDS } from './specs'
 import { loadCar, peekCar } from './carAsset'
@@ -13,11 +15,13 @@ import { Cluster } from './cluster'
 import { CarLamps } from './lamps'
 import { LiveReflections, RearView } from './reflections'
 import { view } from '@/camera/view'
+import { other } from '@/cinematic/stage'
 import { ShaderWarmup } from './warmup'
 
 export { CarModel } from './CarModel'
 
-const HERO_IN = 42, HERO_OUT = 48, TRAFFIC_IN = 22, TRAFFIC_OUT = 28
+/** A car keeps its detailed model this much further out than where it got it, m. */
+const LINGER = 6
 
 const scratch = { a: new THREE.Vector3() }
 
@@ -46,8 +50,9 @@ function readPose(v: VehicleState, vis: CarVisual, dt: number) {
 export function Vehicles() {
   const scene = useThree((s) => s.scene), gl = useThree((s) => s.gl), quality = useGame((s) => s.quality)
   useEffect(() => {
-    if (quality !== 'high' && quality !== 'ultra') return
-    const live = new LiveReflections(quality === 'ultra' ? 256 : 128, quality === 'ultra' ? 420 : 260), rear = new RearView()
+    const t = tier(quality).live
+    if (!t) return
+    const live = new LiveReflections(t.size, t.far), rear = new RearView()
     let turn = 0
     const off = registerSystem('world', () => {
       const v = visuals.get(runtime.playerId)
@@ -61,15 +66,18 @@ export function Vehicles() {
   }, [gl, scene, quality])
   useEffect(() => {
     const root = new THREE.Group(); root.name = 'vehicles'; scene.add(root)
-    const lamps = new CarLamps(root)
+    let beam = tier(useGame.getState().quality).beam, lamps = new CarLamps(root, beam)
     let warm: ShaderWarmup | null = null, gone = false, cluster: { vis: CarVisual; dash: Cluster } | null = null
-    for (const id of SUPERCAR_IDS) void loadCar(id).then((a) => { if (!gone) warm ??= new ShaderWarmup(scene, a) })
+    // over a phone's connection only the two cars of the opening come first, the third while the menu is up
+    const mine = useGame.getState().carId
+    for (const id of touch ? [mine, other(mine)] : SUPERCAR_IDS) void loadCar(id).then((a) => { if (!gone) warm ??= new ShaderWarmup(scene, a) })
     // The menu is a good time to fetch the cars of other people, one after the other: a highway full of them starts at a run.
     let fetching = false
-    const fetchTraffic = async () => { if (fetching) return; fetching = true; for (const id of TRAFFIC_IDS) if (!gone) await loadCar(id).catch(() => undefined) }
+    const fetchTraffic = async () => { if (fetching) return; fetching = true; for (const id of [...SUPERCAR_IDS, ...TRAFFIC_IDS]) if (!gone) await loadCar(id).catch(() => undefined) }
     const offPhase = useGame.subscribe((s) => { if (s.phase !== 'boot' && s.phase !== 'intro') void fetchTraffic() })
     const off = registerSystem('world', (dt) => {
-      const cam = runtime.camera.position, live = useGame.getState().quality
+      const cam = runtime.camera.position, { detail, beam: want, live } = tier(useGame.getState().quality)
+      if (want !== beam) { lamps.dispose(); lamps = new CarLamps(root, (beam = want)) }
       for (const [id, vis] of visuals) if (runtime.vehicles.get(id)?.carId !== vis.asset.id) { vis.dispose(); visuals.delete(id) }
       warm?.tick()
       lamps.begin(); lamps.resetShafts()
@@ -78,15 +86,15 @@ export function Vehicles() {
         if (!vis) {
           const asset = peekCar(v.carId)
           if (!asset) continue
-          vis = new CarVisual(asset, id, v.paint || CARS[v.carId].paints[0].color, { rain: v.kind !== 'traffic', live: v.kind === 'player' && (live === 'high' || live === 'ultra') })
+          vis = new CarVisual(asset, id, v.paint || CARS[v.carId].paints[0].color, { rain: v.kind !== 'traffic', live: v.kind === 'player' && live !== null })
           vis.pose.dirt = v.kind === 'traffic' ? 0.25 : 0.04
           visuals.set(id, vis); root.add(vis.group)
         }
         const g = vis.group
         g.position.copy(v.position); g.quaternion.copy(v.quaternion)
-        const d = scratch.a.copy(v.position).distanceTo(cam), traffic = v.kind === 'traffic', hero = vis.lod === 'hero'
-        if (id !== runtime.playerId) vis.setLod(d < (traffic ? (hero ? TRAFFIC_OUT : TRAFFIC_IN) : hero ? HERO_OUT : HERO_IN) && live !== 'low' ? 'hero' : 'lod1')
-        vis.opaque.castShadow = d < 120
+        const d = scratch.a.copy(v.position).distanceTo(cam), reach = detail[v.kind === 'traffic' ? 1 : 0]
+        if (id !== runtime.playerId) vis.setLod(reach > 0 && d < reach + (vis.lod === 'hero' ? LINGER : 0) ? 'hero' : 'lod1')
+        vis.caster.castShadow = d < 120
         readPose(v, vis, dt)
         vis.update()
         lamps.add(v, vis, d, id === runtime.playerId)

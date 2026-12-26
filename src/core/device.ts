@@ -25,10 +25,37 @@ function gpuName(): string {
     return name
   } catch { return '' }
 }
+const PACE = 'apex-city.pace'
+/** What earlier runs on this phone have shown. Its browser will not say how strong it is, so the only way to know is to have tried. */
+interface Pace { quality: Quality; /** the better picture was tried and was too much */ failed: boolean; /** the player has been told about the change */ told: boolean }
+const pace: Pace = (() => {
+  try { const p = JSON.parse(localStorage.getItem(PACE) ?? 'null'); if (p && (p.quality === 'low' || p.quality === 'medium')) return { quality: p.quality, failed: p.failed === true, told: p.told === true } } catch { /* nothing known */ }
+  return { quality: 'low', failed: false, told: false }
+})()
+const learn = (p: Partial<Pace>) => { Object.assign(pace, p); try { localStorage.setItem(PACE, JSON.stringify(pace)) } catch { /* private mode: every visit is the first */ } }
+
+export const promotionShown = () => learn({ told: true })
+
+let ease = 0, strain = 0
+/**
+ * Called every two seconds of driving with the mean time of a frame and the share of the full resolution it took. A phone that runs the
+ * light picture without effort starts with the better one next time; one that cannot hold that goes back and is not asked again. A run
+ * after a crash proves nothing: it leaves out most of what weighs.
+ */
+export function watchPace(quality: Quality, frame: number, scale: number) {
+  if (!touch || device.killed || device.bare) return
+  ease = quality === 'low' && scale === 1 && frame < 1 / 55 ? ease + 1 : 0
+  // slower than the 30 a second of a phone that saves power: then fewer pixels have not helped, and the resolution is back at full
+  strain = quality === 'medium' && (frame > 1 / 28 || (scale < 0.75 && frame > 1 / 38)) ? strain + 1 : 0
+  if (ease === 10 && !pace.failed && pace.quality === 'low') learn({ quality: 'medium' })
+  if (strain === 4) learn({ quality: 'low', failed: true })
+}
+
 /** Only a machine known to be strong starts high; everything unknown starts in the middle. */
 function firstGuess(): Quality {
   if (typeof document === 'undefined') return 'high'
-  if (touch || (memory ?? 8) <= 4 || (nav?.hardwareConcurrency ?? 8) <= 4) return 'low'
+  if (touch) return pace.quality
+  if ((memory ?? 8) <= 4 || (nav?.hardwareConcurrency ?? 8) <= 4) return 'low'
   const gpu = gpuName()
   if (/SwiftShader|llvmpipe|Basic Render|Intel.*(HD|UHD|Iris) Graphics/i.test(gpu)) return 'low'
   return /Apple M\d|RTX|Radeon (RX|Pro) [5-9]\d{3}|Arc\(TM\) [AB]\d/.test(gpu) ? 'high' : 'medium'
@@ -42,11 +69,14 @@ const write = (r: Run | null) => { try { if (r) localStorage.setItem(KEY, JSON.s
 
 /** The note is written while the game is on screen and taken back on every normal way out. Still there: the last run was killed. */
 const killed = typeof document === 'undefined' ? null : read()
+if (killed && touch) learn({ quality: 'low', failed: true })
 
 export const device = {
   touch,
   /** starting quality for a player who has not chosen one */
   first: firstGuess(),
+  /** this phone has earned the better picture, and nobody has told the player yet */
+  promoted: touch && pace.quality === 'medium' && !pace.told,
   /** the last run ended because the browser stopped it */
   killed: killed !== null,
   /** most this run should use after such an end; undefined when all is well */

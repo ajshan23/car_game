@@ -6,10 +6,10 @@ import { parkMap, roadMacro } from './macro'
 
 /** Wet response of a horizontal hard surface; a positive bias collects more standing water, −1 none. Expects float pud, vec2 rip in scope afterwards. */
 export const HARD_WET = (soak: string, bias: string) => /* glsl */ `
-float pud = puddleMask(wpos.xz, ${bias});
+float pud = uPuddles > .01 ? puddleMask(wpos.xz, ${bias}) : 0.;
 float far_ = length(vViewPosition);
 vec2 rip = pud > 0. && uRain > .01 && far_ < 45. ? rainRipples(wpos.xz) * smoothstep(45., 12., far_) : vec2(0.);
-{
+if (uWetness > .003 || uPuddles > .01) {
   float damp = uWetness;
   diffuseColor.rgb *= mix(1., ${soak}, damp) * mix(1., .62, pud);
   roughnessFactor = mix(roughnessFactor, .2 + roughnessFactor * .28, damp);

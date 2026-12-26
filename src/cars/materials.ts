@@ -76,6 +76,11 @@ const SKIN_POS = /* glsl */ `
 #endif
 `
 
+// Shadows are drawn with three's own depth material. Cars are the only skinned things here, so its chunks can take the short way as well.
+THREE.ShaderChunk.skinbase_vertex = '#ifdef USE_SKINNING\n  mat4 boneMatX = getBoneMatrix( skinIndex.x );\n#endif'
+THREE.ShaderChunk.skinning_vertex = SKIN_POS
+THREE.ShaderChunk.skinnormal_vertex = SKIN_NORMAL
+
 const FRAG_PARS = /* glsl */ `
 uniform vec4 uMatA[${CLASS_ROWS}]; uniform vec4 uMatB[${CLASS_ROWS}];
 uniform vec3 uPaint; uniform vec4 uPaintFx; uniform vec4 uCrack[4]; uniform vec4 uDentA[4]; uniform vec4 uDentB[4]; uniform vec4 uHub[4]; uniform vec4 uHubR[4]; uniform float uBox[6];

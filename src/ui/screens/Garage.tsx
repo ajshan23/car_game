@@ -1,4 +1,5 @@
-import { useEffect, type PointerEvent } from 'react'
+import { useEffect, useState, type PointerEvent } from 'react'
+import { peekCar } from '@/cars/carAsset'
 import { SUPERCARS, SUPERCAR_IDS } from '@/cars/specs'
 import { orbitBy, orbitZoom } from '@/camera/orbit'
 import { touch } from '@/core/device'
@@ -17,6 +18,9 @@ const GEARBOXES = (Object.keys(TRANSMISSION) as Transmission[]).map((value) => (
 export function Garage() {
   const ref = useLayer(leaveGarage), g = useGame(), pad = useUi((s) => s.pad), spec = SUPERCARS[g.carId]
   const pick = (id: SuperCarId) => { if (id !== g.carId) g.set({ carId: id, paint: SUPERCARS[id].paints[0].color }) }
+  // a phone fetches the other cars while the menu is up, and may not be done yet
+  const [here, setHere] = useState(true)
+  useEffect(() => registerSystem('ui', () => setHere(peekCar(useGame.getState().carId) !== null)), [])
   const drag = (e: PointerEvent) => { if (e.buttons & 1) orbitBy(e.movementX * 0.006, e.movementY * 0.004) }
   useEffect(() => registerSystem('input', () => {
     const p = navigator.getGamepads?.().find((q) => q?.connected)
@@ -37,7 +41,7 @@ export function Garage() {
             </button>
           )
         })}
-        <p className="car-line">{spec.tagline}</p>
+        <p className="car-line" role="status">{here ? spec.tagline : 'Loading this car'}</p>
       </section>
       <Sheet spec={spec} />
       <section className="garage-foot">

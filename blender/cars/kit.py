@@ -43,6 +43,8 @@ MATERIALS    mats(paint, Rim=dict(color=.., rough=..)) builds every contract mat
              emit() folds Grille and Underbody into one per object to save draw calls.
 LOD1         run the same script with --lod --export. LOD is a module flag: every builder samples coarser and skips lettering, bevels, holes and
              honeycombs, then squeeze() decimates only what is still over budget. A car script needs no LOD code of its own.
+MID          run the same script with --mid --export: the full build, thinned to 70,000 triangles for phones, with the full build's normals, so
+             highlights run over it as they do over the original.
 CHECKS       --light zebra: stripes must flow across panels without kinks. A swirl means cage columns bunch up at a corner; spread them (see plot_hull).
 """
 import bpy, bmesh, math, os, re, sys, json, time
@@ -55,6 +57,7 @@ MODELS = os.path.join(ROOT, 'public', 'models')
 SHOTS = os.path.join(ROOT, 'shots', 'cars')
 TAU = math.tau
 LOD = '--lod' in sys.argv  # low-poly build: every builder below picks coarser sampling and drops what cannot be seen from 30 m
+MID = '--mid' in sys.argv  # the full build, decimated at the end
 _T0 = time.time()
 def log(*a): print(f'[kit {time.time() - _T0:5.1f}s]', *a, flush=True)
 
@@ -1159,7 +1162,7 @@ def validate(s, strict=True):
         for k in ('Wheel_', 'Caliper_'):
             if k + w in obs and np.abs(np.array(obs[k + w].location) - want).max() > 1e-4: bad.append(f'{k + w}: hub at {tuple(obs[k + w].location)}, want {want}')
     tris = sum(tri_count(o) for o in obs.values())
-    if tris > (18000 if LOD else 220000): bad.append(f'{tris} triangles, over budget')
+    if tris > (18000 if LOD else 72000 if MID else 220000): bad.append(f'{tris} triangles, over budget')
     log('triangles', tris, {k: v for k, v in sorted(((n, tri_count(o)) for n, o in obs.items()), key=lambda q: -q[1])[:14]})
     log('bounds', np.round(lo, 3).tolist(), np.round(hi, 3).tolist())
     for b in bad: log('CONTRACT', b)
@@ -1184,11 +1187,52 @@ def squeeze(budget=17600, protect=('Wheel', 'Hood', 'Door', 'Wing', 'Glass_Winds
         if a: me.attributes.remove(a)
         me.shade_smooth(); me.set_sharp_from_angle(angle=math.radians(45)); old = o.data; o.data = me; bpy.data.meshes.remove(old)
     log('lod triangles', sum(n.values()), '->', sum(tri_count(o) for o in obs), {o.name: tri_count(o) for o in obs if tri_count(o) > 350})
+def thin_out(budget=70000, weak=('Caliper', 'Exhaust', 'Glass_Side')):
+    """Decimate the full build to `budget` and give every corner the normal of the original surface under it."""
+    obs = [o for o in car_objects() if o.type == 'MESH']; n = {o.name: tri_count(o) for o in obs}
+    # big calm panels need their share least for shape and most for the outline; what is small, dense and dark pays first
+    w = {o.name: (.4 if o.name.startswith(weak) else 1.25 if o.name.startswith('Wheel') else 1.) * n[o.name] ** .72 * max(o.dimensions) ** .35 for o in obs}; left, pool, tgt = budget, dict(w), {}
+    while pool:
+        tot = sum(pool.values()); full = [k for k in pool if n[k] <= left * pool[k] / tot]
+        if not full: tgt.update({k: left * v / tot for k, v in pool.items()}); break
+        for k in full: tgt[k] = n[k]; left -= n[k]; del pool[k]
+    for o in obs:
+        if tgt[o.name] >= n[o.name]: continue
+        src = o.data; src.calc_loop_triangles(); V = np.zeros(len(src.vertices) * 3); src.vertices.foreach_get('co', V); V = V.reshape(-1, 3); CN = np.zeros(len(src.loops) * 3); src.corner_normals.foreach_get('vector', CN); CN = CN.reshape(-1, 3)
+        TV = [tuple(t.vertices) for t in src.loop_triangles]; TL = [tuple(t.loops) for t in src.loop_triangles]; bvh = BVHTree.FromPolygons([tuple(p) for p in V], TV)
+        md = o.modifiers.new('d', 'DECIMATE'); md.ratio = max(tgt[o.name] / n[o.name], .02); md.use_collapse_triangulate = True
+        me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get())); o.modifiers.clear(); a = me.attributes.get('custom_normal')
+        if a: me.attributes.remove(a)
+        for v in me.vertices:  # collapsing can throw a corner far off; back to the surface it came from
+            hit, _, _, dist = bvh.find_nearest(v.co)
+            if dist > .004: v.co = hit
+        me.shade_smooth(); me.update(); out = [(0, 0, 1)] * len(me.loops)
+        for p in me.polygons:
+            c = np.array(p.center); fn = np.array(p.normal)
+            for li in p.loop_indices:
+                q = np.array(me.vertices[me.loops[li].vertex_index].co); q = q + (c - q) * .12  # a little inside the face, to stay on its side of an edge
+                hit, _, i, _ = bvh.find_nearest(Vector(q)); h = np.array(hit); ls = TL[i]; k = 1 / (((V[list(TV[i])] - h) ** 2).sum(1) + 1e-12); m = (k / k.sum()) @ CN[list(ls)]; l = np.linalg.norm(m)
+                m = m / l if l > 1e-6 else fn; out[li] = tuple(m if m @ fn > .2 else fn)
+        # corners that meet in a point and agree to within some 20 degrees share one normal, and with it one vertex on the graphics card
+        at = {}
+        for li, l in enumerate(me.loops): at.setdefault(l.vertex_index, []).append(li)
+        for ls in at.values():
+            groups = []
+            for li in ls:
+                v = np.array(out[li])
+                for g in groups:
+                    if g[0] @ v > .94 * np.linalg.norm(g[0]): g[0] = g[0] + v; g[1].append(li); break
+                else: groups.append([v, [li]])
+            for m, members in groups:
+                m = tuple(m / np.linalg.norm(m))
+                for li in members: out[li] = m
+        me.normals_split_custom_set(out); me.update(); o.data = me; bpy.data.meshes.remove(src)
+    log('mid triangles', sum(n.values()), '->', sum(tri_count(o) for o in obs), {o.name: f'{n[o.name]}>{tri_count(o)}' for o in obs if n[o.name] > 3000})
 def options():
-    a = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []; o = dict(views='', res='1200x675', engine='eevee', samples='48', light='studio', sheet='', out='', prefix='', stage='', export=False, blend='', lod=False); i = 0
+    a = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []; o = dict(views='', res='1200x675', engine='eevee', samples='48', light='studio', sheet='', out='', prefix='', stage='', export=False, blend='', lod=False, mid=False); i = 0
     while i < len(a):
         k = a[i].lstrip('-')
-        if k in ('export', 'lod'): o[k] = True; i += 1
+        if k in ('export', 'lod', 'mid'): o[k] = True; i += 1
         else: o[k] = a[i + 1]; i += 2
     return o
 def reset():
@@ -1197,6 +1241,7 @@ def finish(s, o=None):
     """Validate, render, export according to the command line."""
     o = o or options()
     if LOD: squeeze()
+    if MID: thin_out()
     bad = validate(s)
     if o['blend']: bpy.ops.wm.save_as_mainfile(filepath=o['blend'])
     if o['views']:
@@ -1204,4 +1249,4 @@ def finish(s, o=None):
         setup_render(o['engine'], tuple(int(q) for q in o['res'].split('x')), int(o['samples']), o['light']); out = o['out'] or SHOTS; os.makedirs(out, exist_ok=True); shoot(s, o['views'].split(','), out, o['prefix'], o['sheet'])
     if o['export']:
         if bad: raise SystemExit('contract violations, not exporting: ' + '; '.join(bad))
-        write_glb(os.path.join(MODELS, s.id + ('_lod1' if LOD else '') + '.glb'))
+        write_glb(os.path.join(MODELS, s.id + ('_lod1' if LOD else '_mid' if MID else '') + '.glb'))

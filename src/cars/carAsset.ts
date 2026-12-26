@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { asset, loadModel, releaseModel } from '@/core/assets'
 import { budget } from '@/core/budget'
 import type { CarId } from '@/core/types'
+import { SUPERCARS } from './specs'
 import { C, CLASS_ROWS, CLASSES, LAMPS, P, PART_COUNT, PARTS, WHEEL_TAGS, type PartName } from './parts'
 
 /**
@@ -426,8 +427,9 @@ const ready = new Map<CarId, CarAsset>()
 export function loadCar(id: CarId): Promise<CarAsset> {
   let p = cache.get(id)
   if (!p) {
-    const light = asset(`models/${id}_lod1.glb`), files = budget().lightCars ? [light] : [asset(`models/${id}.glb`), light]
-    p = Promise.all(files.map(loadModel)).then(([a, b = a]) => { const car = build(id, a.scene, b.scene); files.forEach(releaseModel); ready.set(id, car); return car })
+    const light = asset(`models/${id}_lod1.glb`), { cars } = budget(), fine = cars === 'light' ? null : asset(`models/${id}${cars === 'mid' && id in SUPERCARS ? '_mid' : ''}.glb`)
+    // without a network only what earlier visits have stored is there, and those may have been content with the light models
+    p = Promise.all([loadModel(light), fine ? loadModel(fine).catch(() => null) : null]).then(([b, a]) => { const car = build(id, (a ?? b).scene, b.scene); releaseModel(light); if (fine) releaseModel(fine); ready.set(id, car); return car })
     cache.set(id, p)
     // no network for a moment must not mean invisible cars for the rest of the visit: ask again a little later
     p.catch(() => setTimeout(() => cache.delete(id), 4000))

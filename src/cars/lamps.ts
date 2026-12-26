@@ -8,7 +8,7 @@ import type { CarVisual } from './CarVisual'
 import { P } from './parts'
 
 /**
- * Light that leaves the car. The player gets one real spot light with a low-beam pattern; everyone else gets a pool painted on the
+ * Light that leaves the car. The player gets one real spot light with a low-beam pattern, on weak machines not even that; everyone else gets a pool painted on the
  * road, a faint shaft in rain and fog, and flares, all instanced: three draw calls for the whole street.
  */
 const MAX_POOLS = 64, MAX_FLARES = 420
@@ -40,10 +40,11 @@ export class CarLamps {
   private readonly shadow: THREE.InstancedMesh<THREE.PlaneGeometry, THREE.ShaderMaterial>
   private np = 0; private nf = 0; private ns = 0
 
-  constructor(private readonly root: THREE.Group) {
-    // always in the scene: adding a light later would recompile every material
+  /** @param beam give the player a real light; without one it gets a painted pool like everybody else */
+  constructor(private readonly root: THREE.Group, private readonly beam: boolean) {
+    // in the scene from the start: adding a light later would recompile every material
     this.spot.map = this.beams[3]; this.spot.castShadow = false
-    root.add(this.spot, this.spot.target)
+    if (beam) root.add(this.spot, this.spot.target)
     const add = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor } as const
     const inst = <G extends THREE.BufferGeometry>(g: G, m: THREE.ShaderMaterial, n: number, order: number) => {
       const i = new THREE.InstancedMesh(g, m, n); i.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3)
@@ -104,7 +105,7 @@ export class CarLamps {
       this.shadow.setMatrixAt(this.ns, _m); this.shadow.setColorAt(this.ns++, _c.setRGB(0.34 * (1 - lift / 1.2) * (v.upsideDown ? 0.6 : 1), 0, 0))
     }
     const on = p.head / 15
-    if (player) {
+    if (player && this.beam) {
       this.spot.map = this.beams[okL + okR * 2] ?? this.beams[3]
       this.spot.intensity = on > 0.3 && okL + okR ? 520 * on : 0
       this.spot.position.set(0, a.max.y * 0.56, a.max.z - 0.25).applyMatrix4(vis.group.matrixWorld)
@@ -115,8 +116,8 @@ export class CarLamps {
       _m.makeBasis(_u.set(_f.z, 0, -_f.x).normalize().multiplyScalar(w), _v.set(0, 1, 0), _c3.set(_f.x, 0, _f.z).normalize().setY(arena.highway ? (cy - y) / ahead : 0).multiplyScalar(len))
       _m.setPosition(cx, cy + 0.03, cz)
       // seen from inside, with the car right behind the camera, a pool at full strength would white out the whole picture
-      const inside = smoothstep(-2, 6, _u.copy(cam).sub(v.position).dot(_f)) * smoothstep(48, 26, dist)
-      this.pools.setMatrixAt(this.np, _m); this.pools.setColorAt(this.np++, _c.setRGB(0.5 * on * dark * (1 - 0.35 * env.wetness) * (1 - 0.78 * inside), okL, okR))
+      const inside = player ? 0 : smoothstep(-2, 6, _u.copy(cam).sub(v.position).dot(_f)) * smoothstep(48, 26, dist)
+      this.pools.setMatrixAt(this.np, _m); this.pools.setColorAt(this.np++, _c.setRGB((player ? 0.3 : 0.5) * on * dark * (1 - 0.35 * env.wetness) * (1 - 0.78 * inside), okL, okR))
     }
     if (dist > 230) return
     const haze = 0.4 + env.fog + env.rain * 0.6, h = p.head * 0.36 * dark

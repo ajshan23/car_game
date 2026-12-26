@@ -8,7 +8,7 @@ import { DIFFICULTY, QUALITY, TRANSMISSION, WEATHER_NAME } from './words'
 
 const KEY = 'apex-city.settings'
 const SAVED = ['carId', 'paint', 'transmission', 'assists', 'quality', 'weather', 'timeOfDay', 'dynamicWeather', 'laps', 'rivals', 'difficulty', 'trafficDensity', 'volume', 'units', 'motionBlur'] as const
-export const textureResFor = (q: Quality): GameStore['textureRes'] => (q === 'low' ? '1k' : q === 'medium' ? '2k' : '4k')
+export const textureResFor = (q: Quality): GameStore['textureRes'] => (q === 'low' ? '1k' : q === 'medium' || device.touch ? '2k' : '4k')
 
 /** The opening plays at dawn whatever the player chose; while it does, the borrowed sky must not be saved. */
 let borrowed: { hour: number; weather: WeatherPreset } | null = null
@@ -36,6 +36,8 @@ const VALID: Record<(typeof SAVED)[number], (v: any) => boolean> = {
   laps: within(1, 10), rivals: within(0, 7), difficulty: (v) => DIFFICULTY.some((d) => d.value === v), trafficDensity: within(0, 1), units: (v) => v === 'kmh' || v === 'mph', motionBlur: bool,
 }
 
+/** Whether the quality is the player's own choice. If not, it is not saved: what suits this machine is found out again at every start. */
+let own = false, lowered = false
 function load() {
   const p: Partial<GameStore> = {}
   if (!isTestRun) {
@@ -44,10 +46,14 @@ function load() {
     try {
       const s = JSON.parse(localStorage.getItem(KEY) ?? '{}')
       // the first version started everybody on High and saved that as if it had been chosen
-      if (s.v !== 2) delete s.quality
+      if (s.v !== 2 && s.v !== 3) delete s.quality
+      // the second saved it along with any other change, so on a phone Low may never have been picked by anybody
+      if (s.v === 2 && device.touch && s.quality === 'low') delete s.quality
+      own = VALID.quality(s.quality)
       for (const k of SAVED) if (VALID[k](s[k])) (p as any)[k] = s[k]
     } catch { /* unreadable: start from defaults */ }
-    if (device.ceiling && RANK.indexOf(p.quality) > RANK.indexOf(device.ceiling)) p.quality = device.ceiling
+    // on a phone device.ts remembers; elsewhere a picture that failed is as good as chosen away
+    if (device.ceiling && RANK.indexOf(p.quality) >= RANK.indexOf(device.ceiling)) { p.quality = device.ceiling; own ||= lowered = !device.touch }
   }
   if (flags.car) { p.carId = flags.car; p.paint = SUPERCARS[flags.car].paints[0].color }
   if (flags.cam) p.cameraMode = flags.cam
@@ -62,11 +68,17 @@ function load() {
 }
 load()
 const mark = watchRun(() => useGame.getState().quality)
-useGame.subscribe((s, was) => { if (s.quality !== was.quality) mark() })
+useGame.subscribe((s, was) => { if (s.quality !== was.quality) { own = true; mark() } })
+/** the picture was raised for the player, who has not picked one */
+export const raised = () => device.promoted && !own && useGame.getState().quality === 'medium'
 
 let timer = 0
 useGame.subscribe((s, was) => {
   if (isTestRun || borrowed !== null || SAVED.every((k) => s[k] === was[k])) return
-  clearTimeout(timer)
-  timer = window.setTimeout(() => { const g = useGame.getState(); try { localStorage.setItem(KEY, JSON.stringify({ v: 2, ...Object.fromEntries(SAVED.map((k) => [k, g[k]])) })) } catch { /* private mode */ } }, 300)
+  save()
 })
+function save() {
+  clearTimeout(timer)
+  timer = window.setTimeout(() => { const g = { ...useGame.getState(), ...(borrowed && { timeOfDay: borrowed.hour, weather: borrowed.weather }) }; try { localStorage.setItem(KEY, JSON.stringify({ v: 3, ...Object.fromEntries(SAVED.filter((k) => own || k !== 'quality').map((k) => [k, g[k]])) })) } catch { /* private mode */ } }, 300)
+}
+if (lowered) save()

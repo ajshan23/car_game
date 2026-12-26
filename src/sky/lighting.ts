@@ -4,6 +4,7 @@ import { PMREMGenerator } from 'three'
 import { budget } from '@/core/budget'
 import { clamp, lerp, smoothstep } from '@/core/rng'
 import { runtime } from '@/core/runtime'
+import { tier, type Cascade } from '@/core/tier'
 import type { Quality } from '@/core/types'
 import { LAMP_COUNT, LAMP_HEIGHT, highwayAt, highwayHere, highwayPoint, highwayPos, highwayY, lampS, onHighway } from '@/world/highway/layout'
 import { LAMP_REACH, wayLamp } from '@/world/highway/light'
@@ -136,13 +137,7 @@ export function updateAir(sun: THREE.Vector3, moon: THREE.Vector3, u: DomeUnifor
 }
 
 /* ───────── shadow cascades ───────── */
-interface Cascade { half: number; size: number; ahead: number; every: number; radius: number }
 /** Near one follows the car, middle one the street, the last covers the whole map and only moves with the sun; on the highway, now and then with the car. */
-const CASCADES: Record<Exclude<Quality, 'low'>, Cascade[]> = {
-  medium: [{ half: 26, size: 2048, ahead: 14, every: 1, radius: 1.6 }, { half: 120, size: 2048, ahead: 85, every: 3, radius: 1.3 }, { half: 730, size: 2048, ahead: 0, every: 0, radius: 1.1 }],
-  high: [{ half: 24, size: 2048, ahead: 14, every: 1, radius: 1.9 }, { half: 125, size: 3072, ahead: 90, every: 2, radius: 1.3 }, { half: 730, size: 4096, ahead: 0, every: 0, radius: 1.2 }],
-  ultra: [{ half: 26, size: 4096, ahead: 14, every: 1, radius: 3 }, { half: 130, size: 4096, ahead: 95, every: 1, radius: 1.6 }, { half: 730, size: 4096, ahead: 0, every: 0, radius: 1.2 }],
-}
 const LIGHT_DIST = 900
 /** On the highway the last cascade reaches from a little behind the car as far ahead as it can, and is drawn again after so many metres. */
 const FAR_AHEAD = 380, FAR_STEP = 90
@@ -159,7 +154,7 @@ export class SunLights {
   private farX = 0
   private farZ = 0
   constructor(quality: Quality) {
-    this.spec = quality === 'low' ? [] : CASCADES[quality]
+    this.spec = tier(quality).shadows
     this.lights = Array.from({ length: Math.max(1, this.spec.length) }, (_, i) => {
       const l = new THREE.DirectionalLight(0xffffff, 1), s = this.spec[i]
       l.name = `sun${i}`
@@ -173,6 +168,9 @@ export class SunLights {
         l.shadow.bias = -(texel * 0.7 + 0.004) / (LIGHT_DIST * 2)
         l.shadow.radius = s.radius
         l.shadow.autoUpdate = false
+        // Cars cast their shadows from layer 1, see CarVisual. The map that is hardly ever redrawn leaves them out: they would be gone, and their shadows still there.
+        if (s.every) l.shadow.camera.layers.enable(1)
+        l.shadow.camera.layers.enable(2)
       }
       this.group.add(l, l.target)
       return l
@@ -303,7 +301,7 @@ export class SkyEnvironment {
 }
 
 /* ───────── street lamps ───────── */
-const FIELD_HALF = 512, LAMP_H = 7.4, POOL = 8, LAMP_R = 30
+const FIELD_HALF = 512, LAMP_H = 7.4, LAMP_R = 30
 const LAMP_COLOR = new THREE.Color(1, 0.74, 0.46)
 /** Where a lamp's light leaves it, relative to the foot of the pole: out over the road along local +Z. */
 const HEAD_REACH = 1.6
@@ -312,11 +310,11 @@ const POOLED = 1.99, POOLED_WAY = 1.997
 
 /**
  * Hundreds of lamps with two instruments: a top-down map of all their pools of light, sampled by every material, and
- * eight real point lights on the nearest ones for highlights and modelling. Lights fade with distance to the camera's
+ * a few real point lights on the nearest ones for highlights and modelling. Lights fade with distance to the camera's
  * focus, so handing one from lamp to lamp never pops.
  *
  * The highway's lamps stand in a row, so there the pools need no map: every surface works them out from its place on the road, see
- * wayPool() in src/world/highway/light.ts. The point lights go to the next eight along the median.
+ * wayPool() in src/world/highway/light.ts. The point lights go to the next few along the median.
  */
 export class Lamps {
   readonly group = new THREE.Group()
@@ -324,13 +322,15 @@ export class Lamps {
   private readonly field: THREE.WebGLRenderTarget
   private readonly quads: THREE.InstancedMesh
   private readonly cam = new THREE.OrthographicCamera(-FIELD_HALF, FIELD_HALF, -FIELD_HALF, FIELD_HALF, 0, 10)
-  private readonly pick = new Int32Array(POOL)
-  private readonly dist = new Float32Array(POOL)
+  private readonly pick: Int32Array
+  private readonly dist: Float32Array
   private signature = -1
   private age = 1
   private way = false
-  constructor() {
-    this.lights = Array.from({ length: POOL }, () => {
+  /** @param pool how many real lights; every one of them costs every pixel of the picture a little, also by day */
+  constructor(private readonly pool: number) {
+    this.pick = new Int32Array(pool); this.dist = new Float32Array(pool)
+    this.lights = Array.from({ length: pool }, () => {
       const l = new THREE.PointLight(LAMP_COLOR, 0, LAMP_R, POOLED)
       this.group.add(l)
       return l
@@ -364,10 +364,11 @@ export class Lamps {
   private line(camera: THREE.Camera, on: number) {
     const { s } = onHighway(camera.position.x, camera.position.z, here), e = 0.82 * on
     wayLamp.value.set(LAMP_COLOR.r * e, LAMP_COLOR.g * e, LAMP_COLOR.b * e, lampPhase(s) % 1)
-    if (on <= 0) { for (const l of this.lights) l.intensity = 0; return }
+    const POOL = this.pool
+    if (on <= 0 || !POOL) { for (const l of this.lights) l.intensity = 0; return }
     camera.getWorldDirection(fwd); highwayAt(s, road)
-    // counted in lamps: the eight around a point some way ahead, each dark by the time it is handed on
-    const focus = lampPhase(s + 55 * (fwd.x * road.tx + fwd.z * road.tz)), first = Math.floor(focus) - POOL / 2 + 1
+    // counted in lamps: those around a point some way ahead, each dark by the time it is handed on
+    const focus = lampPhase(s + (POOL > 4 ? 55 : 14) * (fwd.x * road.tx + fwd.z * road.tz)), first = Math.floor(focus) - POOL / 2 + 1
     for (let i = first; i < first + POOL; i++) {
       const l = this.lights[((i % POOL) + POOL) % POOL], at = lampS(((i % LAMP_COUNT) + LAMP_COUNT) % LAMP_COUNT)
       highwayPos(at, 0, spot)
@@ -394,6 +395,8 @@ export class Lamps {
     gl.setRenderTarget(null)
   }
   private assign(camera: THREE.Camera) {
+    const POOL = this.pool
+    if (!POOL) return
     camera.getWorldDirection(fwd)
     const fx = camera.position.x + fwd.x * 14, fz = camera.position.z + fwd.z * 14
     this.dist.fill(1e9); this.pick.fill(-1)

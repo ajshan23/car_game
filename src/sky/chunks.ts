@@ -134,6 +134,24 @@ export function installChunks() {
     if ( sunEdge( c ) < 1.0 && c.z < 1.0 ) return sunPcf( directionalShadowMap[ 2 ], directionalLightShadows[ 2 ].shadowMapSize, directionalLightShadows[ 2 ].shadowBias, directionalLightShadows[ 2 ].shadowRadius, c, phi );
     return 1.0;
   }
+#elif defined( USE_SHADOWMAP ) && defined( SHADOWMAP_TYPE_PCF ) && NUM_DIR_LIGHT_SHADOWS == 2
+  // Phones: one map around the car and one of the whole place. No noise, because nothing averages it there, and few lookups:
+  // the hardware blends four texels in each.
+  #define SUN_CASCADES
+  float sunShadow() {
+    vec3 c = vDirectionalShadowCoord[ 0 ].xyz; vec2 e = abs( c.xy - 0.5 ) * 2.0; float rim = max( e.x, e.y ), near = 1.0, far = 1.0;
+    float k = c.z < 1.0 ? smoothstep( 1.0, 0.86, rim ) : 0.0;
+    if ( k > 0.0 ) {
+      vec2 t = directionalLightShadows[ 0 ].shadowRadius / directionalLightShadows[ 0 ].shadowMapSize; float z = c.z + directionalLightShadows[ 0 ].shadowBias;
+      near = 0.25 * ( texture( directionalShadowMap[ 0 ], vec3( c.xy + t * vec2( -0.75, -0.25 ), z ) ) + texture( directionalShadowMap[ 0 ], vec3( c.xy + t * vec2( 0.25, -0.75 ), z ) )
+        + texture( directionalShadowMap[ 0 ], vec3( c.xy + t * vec2( 0.75, 0.25 ), z ) ) + texture( directionalShadowMap[ 0 ], vec3( c.xy + t * vec2( -0.25, 0.75 ), z ) ) );
+    }
+    if ( k < 1.0 ) {
+      c = vDirectionalShadowCoord[ 1 ].xyz; e = abs( c.xy - 0.5 );
+      if ( max( e.x, e.y ) < 0.5 && c.z < 1.0 ) far = texture( directionalShadowMap[ 1 ], vec3( c.xy, c.z + directionalLightShadows[ 1 ].shadowBias ) );
+    }
+    return mix( far, near, k );
+  }
 #endif`
 
   C.lights_pars_begin += `
@@ -154,8 +172,8 @@ export function installChunks() {
 
   const wp = '( ( vec4( geometryPosition, 1.0 ) - viewMatrix[ 3 ] ) * viewMatrix ).xyz'
   patch('lights_fragment_begin', '#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )', `
-#if ( NUM_DIR_LIGHTS == 3 || NUM_DIR_LIGHTS == 1 ) && defined( RE_Direct ) && defined( STANDARD )
-  // the sky rig: one sun, its cascades are lights 0..2
+#if NUM_DIR_LIGHTS > 0 && NUM_DIR_LIGHTS <= 3 && defined( RE_Direct ) && defined( STANDARD )
+  // the sky rig: one sun, its cascades are the other lights
   getDirectionalLightInfo( directionalLights[ 0 ], directLight );
   if ( uCloudShadowP.x > 0.0 ) directLight.color *= cloudShadow( ${wp}, transformDirectionByInverseViewMatrix( directLight.direction, viewMatrix ) );
   #ifdef SUN_CASCADES

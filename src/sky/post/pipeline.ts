@@ -9,6 +9,7 @@ import { clamp, damp, smoothstep } from '@/core/rng'
 import { clock } from '@/core/loop'
 import { runtime } from '@/core/runtime'
 import { useGame } from '@/core/store'
+import { tier, type Tier } from '@/core/tier'
 import type { Quality, VehicleState } from '@/core/types'
 import { hdrTarget, Pass } from '../fullscreen'
 import { light } from '../lighting'
@@ -19,13 +20,6 @@ import { COPY_FRAG, DOF_FRAG, DOF_SMOOTH_FRAG, DOWN_FRAG, EXPOSURE_FRAG, FOCUS_F
 import { highwayHeight } from '@/world/highway/layout'
 import { arena } from '@/world/layout'
 
-interface Tier { taa: boolean; msaa: number; ao: null | { samples: number; denoise: number; half: boolean }; bloomLevels: number; rays: boolean; motion: boolean }
-const TIERS: Record<Quality, Tier> = {
-  low: { taa: false, msaa: 2, ao: null, bloomLevels: 4, rays: false, motion: false },
-  medium: { taa: true, msaa: 0, ao: { samples: 8, denoise: 4, half: true }, bloomLevels: 5, rays: true, motion: true },
-  high: { taa: true, msaa: 0, ao: { samples: 16, denoise: 8, half: true }, bloomLevels: 6, rays: true, motion: true },
-  ultra: { taa: true, msaa: 0, ao: { samples: 24, denoise: 8, half: false }, bloomLevels: 7, rays: true, motion: true },
-}
 const halton = (i: number, b: number) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b) } return r }
 const JITTER = Array.from({ length: 16 }, (_, i) => [halton(i + 1, 2) - 0.5, halton(i + 1, 3) - 0.5] as const)
 const tex = (t: THREE.Texture | null = null) => ({ value: t })
@@ -71,7 +65,7 @@ export class Pipeline {
   private lensTime = 0
 
   constructor(private readonly gl: THREE.WebGLRenderer, w: number, h: number, quality: Quality) {
-    const t = (this.tier = TIERS[quality])
+    const t = (this.tier = tier(quality))
     this.w = w = Math.max(16, Math.floor(w)); this.h = h = Math.max(16, Math.floor(h))
     const texel = new THREE.Vector2(1 / w, 1 / h)
     this.scene = hdrTarget(w, h, { depthBuffer: true, samples: t.msaa })

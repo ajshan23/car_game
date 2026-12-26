@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { budget } from '@/core/budget'
+import { wouldRebuild } from '@/core/budget'
 import { device } from '@/core/device'
 import { useGame, type GameStore } from '@/core/store'
 import { setWeather } from '@/sky/weather'
@@ -15,6 +15,7 @@ import type { Transmission } from '@/core/types'
 const SECTIONS = ['Driving', 'Race', 'City', 'Picture', 'Sound', 'Controls'] as const
 type Section = (typeof SECTIONS)[number]
 const PICTURE = { low: 'For phones and small laptops: 1K textures, simpler cars, a smaller crowd.', medium: 'With 2K textures.', high: 'With 4K textures. Needs a strong graphics card.', ultra: 'With 4K textures. Needs a strong graphics card.' } as const
+const PICTURE_PHONE = { low: 'The lightest picture: no sun shadows, simpler cars. For older phones.', medium: 'Sun shadows, better cars, a sharper road and picture.', high: 'For the strongest phones only.', ultra: 'More than most phones can take.' } as const
 const pct = (v: number) => `${Math.round(v * 100)}%`
 
 /** "1 – 8" is a range, everything else a list of keys that do the same. */
@@ -58,7 +59,7 @@ export function Settings() {
           <Slider label="Traffic" note="In free roam and on the highway." min={0} max={1} step={0.1} value={g.trafficDensity} format={pct} onChange={(trafficDensity) => set({ trafficDensity })} />
         </>}
         {at === 'Picture' && <>
-          <Choice label="Quality" note={PICTURE[g.quality] + ((g.quality === 'low') === budget().lightCars ? '' : ' The city and cars change when you next open the game.')} options={QUALITY} value={g.quality} onChange={(quality) => set({ quality, textureRes: textureResFor(quality) })} />
+          <Choice label="Quality" note={(device.touch ? PICTURE_PHONE : PICTURE)[g.quality] + (wouldRebuild(g.quality) ? ' The city and cars change when you next open the game.' : '')} options={QUALITY} value={g.quality} onChange={(quality) => set({ quality, textureRes: textureResFor(quality) })} />
           <Choice label="Motion blur" options={ON_OFF} value={g.motionBlur} onChange={(motionBlur) => set({ motionBlur })} />
         </>}
         {at === 'Sound' && <>{vol('master', 'Everything')}{vol('engine', 'Engines')}{vol('effects', 'Tyres and impacts')}{vol('ambience', 'City and crowd')}{vol('music', 'Music')}</>}

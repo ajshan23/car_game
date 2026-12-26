@@ -12,12 +12,12 @@ const DETAIL: Partial<Record<Mat, number>> = { rail: 170, trim: 170 }
 const PER_BLOCK = new Set<Mat>(['solid', 'trim', 'rail'])
 const SHADOW_DETAIL = 90
 
-/** Invisible in the picture, solid in the shadow map: one draw call shades the whole city. */
+/** Solid in the shadow maps and nowhere else (layer 2, see SunLights): one draw call shades the whole city. */
 function shadowHull(): THREE.Mesh {
   const m = new Mesher()
   for (const b of BUILDINGS) { m.frame(b.x, 0, b.z, b.yaw); m.box(-b.w / 2, Math.max(0, b.base - 1), -b.d / 2, b.w / 2, b.h, b.d / 2); if (b.roof === 'gable') { const alongX = (b.open & 5) !== 0 || (b.open & 10) === 0, L = (alongX ? b.w : b.d) / 2, D = (alongX ? b.d : b.w) / 2, t = b.h + D * 0.68; m.frame(b.x, 0, b.z, b.yaw + (alongX ? 0 : Math.PI / 2)); m.quad(-L, b.h, D, L, b.h, D, L, t, 0, -L, t, 0); m.quad(L, b.h, -D, -L, b.h, -D, -L, t, 0, L, t, 0); m.tri(L, b.h, D, L, b.h, -D, L, t, 0, [0, 0, 0, 0, 0, 0]); m.tri(-L, b.h, -D, -L, b.h, D, -L, t, 0, [0, 0, 0, 0, 0, 0]) } }
-  const mesh = new THREE.Mesh(m.build(), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }))
-  mesh.name = 'city-shadow'; mesh.castShadow = true; mesh.frustumCulled = false; mesh.renderOrder = -10
+  const mesh = new THREE.Mesh(m.build(), new THREE.MeshBasicMaterial())
+  mesh.name = 'city-shadow'; mesh.castShadow = true; mesh.frustumCulled = false; mesh.layers.set(2)
   return mesh
 }
 /** Aviation lights on the tallest roofs, blinking together. */

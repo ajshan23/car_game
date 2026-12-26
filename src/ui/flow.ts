@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { reducedMotion } from '@/camera/view'
 import { cinema } from '@/cinematic/cinema'
 import { peekCar } from '@/cars/carAsset'
-import { TRAFFIC_IDS } from '@/cars/specs'
+import { SUPERCAR_IDS, TRAFFIC_IDS } from '@/cars/specs'
 import { BACKDROP, BACKDROP_STILL, INTRO, INTRO_STILL, type Cue } from '@/cinematic/shots'
 import { clearStage, cueHeadlights, cueEngine, cueRev, heroCar, lapCar, stageHero, stageLapper } from '@/cinematic/stage'
 import { events } from '@/core/events'
@@ -29,8 +29,8 @@ export const DAWN = 6.35
 const CURTAIN_MS = 260
 /** Whatever is still missing after this long will have to arrive in front of the player, ms. */
 const PATIENCE = 12000
-/** Everybody else's cars, and the road if it is not the city's: solid things nobody can see are no fun to meet. */
-const roadReady = (mode: GameMode) => () => mode === 'race' || (TRAFFIC_IDS.map(peekCar).every(Boolean) && (mode !== 'highway' || scenery.complete))
+/** The player's car, everybody else's, and the road if it is not the city's: solid things nobody can see are no fun to meet. */
+const roadReady = (mode: GameMode) => () => [...(mode === 'race' ? SUPERCAR_IDS : [useGame.getState().carId, ...TRAFFIC_IDS])].map(peekCar).every(Boolean) && (mode !== 'highway' || scenery.complete)
 let busy = false
 /** Dip to black around a hard change, so nothing is seen popping in, and stay there until `ready`. */
 function through(fn: () => void, ready?: () => boolean) {

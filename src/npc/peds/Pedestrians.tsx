@@ -5,6 +5,7 @@ import { events } from '@/core/events'
 import { clock, registerSystem } from '@/core/loop'
 import { runtime } from '@/core/runtime'
 import { useGame } from '@/core/store'
+import { tier } from '@/core/tier'
 import type { GameMode, Quality } from '@/core/types'
 import { onTheHighway } from '../highway/live'
 import { usePeople } from '../people/assets'
@@ -13,8 +14,6 @@ import { PedView, pedColors } from './PedView'
 import { PedSim, type PedWorld } from './sim'
 import { MAX_PEDS, pedWalkers } from './walkerFeed'
 
-const COUNT: Record<Quality, number> = { low: 40, medium: 90, high: 120, ultra: 128 }
-const REACH: Record<Quality, number> = { low: 14, medium: 22, high: 32, ultra: 45 }
 const view = { x: 0, z: 0, visible: onScreen }
 
 export function Pedestrians() {
@@ -37,9 +36,9 @@ export function Pedestrians() {
         // a little ahead of the player, where they will be seen
         view.x = p ? p.position.x + p.velocity.x * 1.5 : c.position.x + c.forward.x * 30
         view.z = p ? p.position.z + p.velocity.z * 1.5 : c.position.z + c.forward.z * 30
-        sim.update(dt, time, COUNT[g.quality], view, world)
+        sim.update(dt, time, tier(g.quality).peds[0], view, world)
       }, 10),
-      registerSystem('world', () => drawn.update(sim, clock.dt, camera, REACH[useGame.getState().quality]), 21),
+      registerSystem('world', () => drawn.update(sim, clock.dt, camera, tier(useGame.getState().quality).peds[1]), 21),
       events.on('collision', (e) => sim.onCollision(e, runtime.vehicles)),
       events.on('prop:hit', (e) => sim.knockedOver(e.id)),
       events.on('session:end', () => sim.clear()),

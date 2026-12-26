@@ -53,7 +53,7 @@ function lights(spots: readonly Spot[], m: THREE.Material): THREE.Points {
 
 export function createHighway(): Part & { /** everything stands and has been drawn */ complete(): boolean; /** the road itself and what is too low to show in it: left out of mirror images */ flat: THREE.Object3D } {
   const group = new THREE.Group(), flat = new THREE.Group(); group.name = 'highway'; flat.name = 'highway-road'; group.add(flat)
-  const plain = budget().lightCars, haze = { value: 0 }, atlas = signSheet(plain ? 1024 : 2048), mats = highwayMaterials({ atlas, medianRun: MEDIAN_RUN, haze })
+  const plain = budget().plainRoad, haze = { value: 0 }, atlas = signSheet(plain ? 1024 : 2048), mats = highwayMaterials({ atlas, medianRun: MEDIAN_RUN, haze })
   const wire = new THREE.LineBasicMaterial({ color: '#14171a', transparent: true, opacity: 0.5 })
   const fields: LodField[] = [], woods: LodField[] = [], rows = makeRows(plain ? ROWS.plain : ROWS.full), per = rows.n / CHUNKS
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), at = new THREE.Vector3(), size = new THREE.Vector3(), up = THREE.Object3D.DEFAULT_UP, xz = { x: 0, z: 0 }
@@ -69,15 +69,15 @@ export function createHighway(): Part & { /** everything stands and has been dra
   const land = (s: number, lat: number) => (lat < 0 ? inside : outside)!.height(s, lat)
   const country = (c: Country) => {
     const near = plain ? 10 : 20, far = c.side > 0 ? (plain ? 5 : 10) : 5
-    for (let i = 0; i < near; i++) add(geometry(countryPiece(c, 0, c.beside, i, near), 'aWood'), mats.country, 'verge')
-    for (let i = 0; i < far; i++) add(geometry(countryPiece(c, c.beside, c.loops.length - 1, i, far), 'aWood'), mats.country, 'country')
+    for (let i = 0; i < near; i++) add(geometry(countryPiece(c, 0, c.beside, i, near), 'aWood'), mats.country, 'verge').renderOrder = 10
+    for (let i = 0; i < far; i++) add(geometry(countryPiece(c, c.beside, c.loops.length - 1, i, far), 'aWood'), mats.country, 'country').renderOrder = 10
   }
   const spots = turbines()
   /** One a frame. A step that returns false is not ready and is asked again. */
   const steps: (() => boolean | void)[] = [
     () => {
       const wide = per * (plain ? 2 : 1), long = per * (plain ? 4 : 2), wall = folded(MEDIAN), rails = ([1, -1] as const).map((s) => rounded(beam(s, plain)))
-      for (let i = 0; i < rows.n; i += wide) add(geometry(roadPiece(rows, i, i + wide), 'aCell'), mats.road, 'road', false, flat)
+      for (let i = 0; i < rows.n; i += wide) add(geometry(roadPiece(rows, i, i + wide), 'aCell'), mats.road, 'road', false, flat).renderOrder = 10
       for (let i = 0; i < rows.n; i += long) { add(geometry(sweep(rows, i, i + long, wall)), mats.median, 'median', true); add(geometry(join(rails.map((r) => sweep(rows, i, i + long, r)))), mats.rail, 'rail', true) }
     },
     () => country((outside = makeCountry(rows, 1, plain))),

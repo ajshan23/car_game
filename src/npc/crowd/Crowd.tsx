@@ -6,6 +6,7 @@ import { events } from '@/core/events'
 import { registerSystem } from '@/core/loop'
 import { runtime } from '@/core/runtime'
 import { useGame } from '@/core/store'
+import { tier } from '@/core/tier'
 import type { GameMode, Quality } from '@/core/types'
 import { onTheHighway } from '../highway/live'
 import { usePeople, type PersonVariant } from '../people/assets'
@@ -16,9 +17,6 @@ import { InstanceList } from '../people/instances'
 import { blobGeometry, blobMaterial } from '../people/shadowBlob'
 import { FLAG_FLAG, FLAG_PHONE, FLAG_SEATED, FLAG_UMBRELLA, STRIDE, planCrowd, type CrowdPlan } from './plan'
 import { CrowdReactions, KIND_CHEER } from './reactions'
-
-/** Metres (at a 55° lens) up to which people are drawn with the full and the light mesh; impostors beyond. */
-const REACH: Record<Quality, [number, number]> = { low: [9, 40], medium: [13, 55], high: [18, 72], ultra: [26, 100] }
 
 const PLANS = new Map<GameMode, CrowdPlan>()
 const planFor = (m: GameMode) => { let p = PLANS.get(m); if (!p) PLANS.set(m, (p = planCrowd(m, 5, budget().crowd))); return p }
@@ -71,7 +69,7 @@ class CrowdView {
   update(camera: THREE.PerspectiveCamera, quality: Quality, raining: boolean) {
     camera.updateMatrixWorld()
     this.frustum.setFromProjectionMatrix(this.m4.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-    const lens = Math.tan((camera.fov * Math.PI) / 360) / 0.52, [r0, r1] = REACH[quality], p = camera.position
+    const lens = Math.tan((camera.fov * Math.PI) / 360) / 0.52, [r0, r1] = tier(quality).crowd, p = camera.position
     const { chunks, variant } = this.plan
     let dirty = false
     for (let i = 0; i < chunks.length; i++) {

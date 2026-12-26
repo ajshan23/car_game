@@ -7,7 +7,8 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { problem } from '@/ui/problem'
 import { budget } from './budget'
-import { device, giveUp } from './device'
+import { device, giveUp, touch } from './device'
+import type { Quality } from './types'
 import { useGame } from './store'
 
 /**
@@ -23,8 +24,13 @@ export interface TextureSet { map: THREE.Texture | null; normalMap: THREE.Textur
 
 export type Res = '4k' | '2k' | '1k'
 const SIZES: Res[] = ['1k', '2k', '4k']
+/** Surfaces a driver sees from a metre or two. On a phone only these get more than 1K: all of them in 2K would take 250 MB there. */
+const CLOSE_UP: Partial<Record<Quality, readonly TextureSetName[]>> = { medium: ['asphalt', 'grass', 'concrete'], high: ['asphalt', 'grass', 'concrete', 'sidewalk', 'gravel', 'stone', 'facade_shop'] }
 /** What a set should have now: the setting, or less when nobody would see more. */
-const sizeFor = (max: Res): Res => SIZES[Math.min(SIZES.indexOf(useGame.getState().textureRes), SIZES.indexOf(max))]
+function sizeFor(name: TextureSetName, max: Res): Res {
+  const { textureRes, quality } = useGame.getState(), most = touch && !(CLOSE_UP[quality === 'ultra' ? 'high' : quality]?.includes(name)) ? '1k' : max
+  return SIZES[Math.min(SIZES.indexOf(textureRes), SIZES.indexOf(most))]
+}
 /** Files next to index.html, wherever the site is hosted. */
 export const asset = (path: string) => `${import.meta.env.BASE_URL}${path}`
 let ktx2: KTX2Loader | null = null, renderer: THREE.WebGLRenderer | null = null
@@ -88,15 +94,15 @@ async function loadTexture(res: Res, file: string, srgb: boolean, upload = true)
 }
 
 /** Textures that follow the quality setting. Their contents are swapped in place, so no material needs to know. */
-const followers: { t: THREE.CompressedTexture; file: string; srgb: boolean; res: Res; max: Res }[] = []
+const followers: { t: THREE.CompressedTexture; name: TextureSetName; file: string; srgb: boolean; res: Res; max: Res }[] = []
 let swapping = false
 async function follow() {
   if (swapping) return
   swapping = true
   for (;;) {
-    const f = followers.find((x) => x.res !== sizeFor(x.max))
+    const f = followers.find((x) => x.res !== sizeFor(x.name, x.max))
     if (!f) break
-    const want = (f.res = sizeFor(f.max))
+    const want = (f.res = sizeFor(f.name, f.max))
     const n = await loadTexture(want, f.file, f.srgb, false)
     if (!n) continue
     f.t.dispose()
@@ -105,7 +111,7 @@ async function follow() {
   swapping = false
   restWorkers()
 }
-useGame.subscribe((s, was) => { if (s.textureRes !== was.textureRes) void follow() })
+useGame.subscribe((s, was) => { if (s.textureRes !== was.textureRes || s.quality !== was.quality) void follow() })
 
 /** The set follows the texture setting, also when that changes later, but never gets larger than `max`. */
 export function loadTextureSet(name: TextureSetName, max: Res = '4k'): Promise<TextureSet> {
@@ -115,8 +121,8 @@ export function loadTextureSet(name: TextureSetName, max: Res = '4k'): Promise<T
     p = tracked((async () => {
       const m = (await manifest)[name] ?? { metres: 4, albedo: '#8a8a88', roughness: 0.9, metresV: undefined, emissive: false }
       const one = async (kind: string, srgb: boolean) => {
-        const res = sizeFor(max), file = `${name}_${kind}`, t = await loadTexture(res, file, srgb)
-        if (t) { followers.push({ t, file, srgb, res, max }); void follow() }
+        const res = sizeFor(name, max), file = `${name}_${kind}`, t = (await loadTexture(res, file, srgb)) ?? (res === '1k' ? null : await loadTexture('1k', file, srgb))
+        if (t) { followers.push({ t, name, file, srgb, res, max }); void follow() }
         return t
       }
       const known = name in (await manifest)

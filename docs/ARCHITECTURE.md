@@ -24,6 +24,11 @@ Read first: `src/core/types.ts` (conventions at the top), `src/core/{events,loop
 - `src/core/device.ts` picks the starting quality (touch, memory, cores, GPU) and notices when the browser killed the last run: that run is then lighter.
 - `src/core/budget.ts` decides once, at the first call, what gets *built* (light car models, crowd share, far trees, map sizes, voices). `quality` can change at any
   time and only steers how it is *drawn*; textures (`4k`/`2k`/`1k`) follow it in place. New content must respect both. `low` is made for phones and 4 GB laptops.
+- `src/core/tier.ts` is the table of what each quality draws, with a column of its own for phones: real shadows (two maps), better cars and more pixels there, no pass over the
+  finished picture that is not needed. Ask `tier(quality)` instead of comparing quality names. Phones never load 4K textures; `CLOSE_UP` in `core/assets.ts` lists what gets 2K.
+- Phones start on `low`. One that runs it without effort starts on `medium` next time, one that cannot hold that goes back for good (`watchPace` in `core/device.ts`).
+- Layers: 0 is the picture, 1 the light car models that only cast shadows, 2 the hull of the city that only casts. The shadow map that is hardly ever redrawn leaves out layer 1.
+- `public/models/<supercar>_mid.glb` (70,000 triangles, for phones) come from the full build: `blender -b -P blender/cars/<id>.py -- --mid --export`.
 - `src/core/resolution.ts` caps pixels per frame and adapts to the measured frame time (off in test runs unless `?adapt=1`).
 - Texture data, one-off canvases and world geometry leave page memory after upload (`dropCanvas`, `release` in `world/kit/mesher.ts`). Do not read them back.
 - Touch: `src/input/touch.ts` (plain state read by `InputSystem`) and `src/ui/touch/**`. Styles hang off `data-touch` on `<html>`. `?touch=1` forces it.

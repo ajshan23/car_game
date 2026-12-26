@@ -21,7 +21,7 @@ function own(vis: CarVisual, lod: Lod, bucket: Bucket): THREE.BufferGeometry {
   }
   g.setIndex(shared.index)
   vis.geo[lod][bucket] = g
-  if (vis.lod === lod) vis.applyGeometry()
+  if (vis.lod === lod || lod === 'lod1') vis.applyGeometry()
   return g
 }
 

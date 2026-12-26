@@ -33,7 +33,8 @@ export function stageHero(carId: SuperCarId, paint: string): VehicleState | unde
   return v
 }
 
-const other = (id: SuperCarId): SuperCarId => (id === 'stahl' ? 'fulgor' : 'stahl')
+/** The car that drives past in the opening and behind the menu. */
+export const other = (id: SuperCarId): SuperCarId => (id === 'stahl' ? 'fulgor' : 'stahl')
 /** Put the moving car on the circuit at arc length s. */
 export function stageLapper(s: number, speed: number) {
   if (!physics.ready) return
